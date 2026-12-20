@@ -68,7 +68,7 @@ try {
   await page.goto(url, { waitUntil: 'networkidle0', timeout: 30000 });
   await page.waitForFunction(() => window.__VF3D && window.__VF3D.ready, { timeout: 20000 });
   // Let the camera intro finish and sample a short run.
-  await new Promise((resolve) => setTimeout(resolve, 1500));
+  await new Promise((resolve) => setTimeout(resolve, 2400));
 
   const boot = await page.evaluate(() => {
     const v = window.__VF3D;
@@ -87,7 +87,7 @@ try {
     };
   });
   report.checks.boot = boot;
-  if (boot.ships !== 16 || boot.alive[0] !== 8 || boot.alive[1] !== 8) throw new Error('Unexpected fleet counts');
+  if (boot.ships !== 24 || boot.alive[0] !== 12 || boot.alive[1] !== 12) throw new Error('Unexpected fleet counts');
   if (!boot.gl || boot.gl === 'no-webgl') throw new Error('WebGL context not available');
   if (boot.sceneMeshes < 100) throw new Error('Scene did not build enough meshes');
   await page.screenshot({ path: path.join(OUT, 'verify-initial.png') });
@@ -156,31 +156,33 @@ try {
   report.checks.focus = { enemyId: enemy.id, ...focus };
   if (!focus.focus.every((id) => id === enemy.id)) throw new Error('Right-click enemy did not set focus fire');
 
-  // Right-click an open patch of tabletop to issue a move order.
+  // Right-click an open patch of space to issue a move order.
   const ground = await page.evaluate(() => {
     const v = window.__VF3D;
     const candidates = [
-      [0, 46],
-      [26, 36],
-      [-28, 42],
-      [42, 8],
-      [0, 56],
-      [10, -50],
+      [0, 280],
+      [250, 240],
+      [-260, 260],
+      [320, 30],
+      [0, 380],
+      [120, -340],
+      [-320, 120],
+      [0, 0],
     ];
     for (const [x, z] of candidates) {
-      const p = v.projectPoint(x, 0.015, z);
+      const p = v.projectPoint(x, 0, z);
       const el = document.elementFromPoint(p.x, p.y);
       if (p.visible && el === document.getElementById('stage') && !v.pickShipAt(p.x, p.y)) return { x: p.x, y: p.y, world: { x, z } };
     }
     return null;
   });
   report.checks.moveGround = ground;
-  if (!ground) throw new Error('Could not find an open tabletop point for the move-order test');
+  if (!ground) throw new Error('Could not find an open-space point for the move-order test');
   await page.mouse.click(ground.x, ground.y, { button: 'right' });
   await new Promise((resolve) => setTimeout(resolve, 360));
   const orders = await page.evaluate((ids) => ids.map((id) => window.__VF3D.sim.shipById(id)?.order), groupSelected);
   report.checks.moveOrders = orders;
-  if (!orders.every((order) => order && Number.isFinite(order.x))) throw new Error('Right-click ground did not set move orders');
+  if (!orders.every((order) => order && Number.isFinite(order.x))) throw new Error('Right-click open space did not set move orders');
   const toast = await page.$eval('#toast', (el) => ({ text: el.textContent.trim(), gone: el.classList.contains('gone'), opacity: getComputedStyle(el).opacity }));
   report.checks.toast = toast;
   if (!toast.text.includes('MOVE ORDER') || toast.gone) throw new Error('Move-order toast feedback missing');
@@ -195,7 +197,7 @@ try {
     const bigRing = v.effects.rings.some((r) => r.active && r.mesh.visible && r.mesh.scale.x > 5.5);
     const bigFlash = v.effects.flashes.some((f) => f.active && f.sprite.scale.x > 7.5 && f.material.opacity > 0.3);
     return bigRing || bigFlash;
-  }, { timeout: 16000, polling: 30 }).catch(() => {});
+  }, { timeout: 28000, polling: 30 }).catch(() => {});
   await page.evaluate(() => { window.__VF3D.state.paused = true; });
   await new Promise((resolve) => setTimeout(resolve, 120));
   const battle = await page.evaluate(() => {
@@ -226,7 +228,7 @@ try {
   await page.evaluate(() => { window.__VF3D.state.paused = false; });
 
   // Finish the engagement quickly and verify the outcome UI.
-  await page.evaluate(() => window.__VF3D.advance(180));
+  await page.evaluate(() => window.__VF3D.advance(360));
   await new Promise((resolve) => setTimeout(resolve, 700));
   const outcome = await page.evaluate(() => {
     const v = window.__VF3D;
@@ -261,7 +263,7 @@ try {
     };
   });
   report.checks.restart = restarted;
-  if (restarted.alive[0] !== 8 || restarted.alive[1] !== 8 || restarted.outcome !== null || !restarted.hidden) {
+  if (restarted.alive[0] !== 12 || restarted.alive[1] !== 12 || restarted.outcome !== null || !restarted.hidden) {
     throw new Error('Restart did not reset battle state');
   }
 

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createShipModel } from './models.js';
-import { SHIP_CLASSES, TEAM_COLOR, wrapAngle } from './sim.js';
+import { SHIP_CLASSES, TEAM_COLOR, VISUAL_SCALE, wrapAngle } from './sim.js';
 
 const hitMaterial = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false });
 
@@ -100,15 +100,19 @@ export class FleetView {
     this.camera = camera;
     this.root = new THREE.Group();
     this.root.name = 'fleets';
+    this.root.scale.setScalar(VISUAL_SCALE);
     scene.add(this.root);
     this.markerRoot = new THREE.Group();
     this.markerRoot.name = 'markers';
+    this.markerRoot.scale.setScalar(VISUAL_SCALE);
     scene.add(this.markerRoot);
     this.healthRoot = new THREE.Group();
     this.healthRoot.name = 'health-bars';
+    this.healthRoot.scale.setScalar(VISUAL_SCALE);
     scene.add(this.healthRoot);
     this.projectileRoot = new THREE.Group();
     this.projectileRoot.name = 'projectiles';
+    this.projectileRoot.scale.setScalar(VISUAL_SCALE);
     scene.add(this.projectileRoot);
 
     this.shipViews = new Map();
@@ -122,40 +126,9 @@ export class FleetView {
       [1, 'rgba(255, 255, 255, 0)'],
     ]);
 
-    // Selection brackets — segmented target rings, unmistakable next to plain team rings.
+    // Selection brackets — segmented arcs floating in space, no base markers.
     this.markerGeometry = segmentRingGeometry(0.84, 0.925, 4, 0.56);
     this.markerGeometry2 = segmentRingGeometry(0.7, 0.735, 4, 1.02);
-
-    const teamRingGeo = new THREE.RingGeometry(0.88, 1, 56);
-    teamRingGeo.rotateX(-Math.PI / 2);
-    this.teamRingGeometry = teamRingGeo;
-    this.teamRingMaterials = [0, 1].map((team) =>
-      new THREE.MeshBasicMaterial({
-        color: TEAM_COLOR[team],
-        transparent: true,
-        opacity: team === 0 ? 0.13 : 0.12,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-        toneMapped: false,
-      })
-    );
-
-    const contactGeo = new THREE.PlaneGeometry(1, 1);
-    contactGeo.rotateX(-Math.PI / 2);
-    this.contactGeometry = contactGeo;
-    this.contactMaterial = new THREE.MeshBasicMaterial({
-      map: makeRadialTexture([
-        [0, 'rgba(0, 0, 0, 0.9)'],
-        [0.42, 'rgba(0, 0, 0, 0.5)'],
-        [1, 'rgba(0, 0, 0, 0)'],
-      ]),
-      transparent: true,
-      opacity: 0.94,
-      depthWrite: false,
-      color: '#000000',
-      toneMapped: false,
-    });
 
     // Persistent target-lock brackets — corner chevrons instead of a circle.
     this.targetPulse = new THREE.Group();
@@ -201,8 +174,6 @@ export class FleetView {
       view.model.visible = true;
       view.bar.group.visible = false;
       view.marker.visible = false;
-      view.teamRing.visible = false;
-      view.contact.visible = false;
       view.dead = false;
       view.spawn = 1;
       view.recoil = 0;
@@ -223,6 +194,7 @@ export class FleetView {
     let view = this.shipViews.get(ship.id);
     if (view) return view;
     const cls = SHIP_CLASSES[ship.classKey];
+    const localRadius = cls.radius / VISUAL_SCALE;
     const model = createShipModel(ship);
     model.rotation.order = 'YXZ';
     this.root.add(model);
@@ -245,7 +217,7 @@ export class FleetView {
     marker.visible = false;
     this.markerRoot.add(marker);
     const markerInner = new THREE.Mesh(this.markerGeometry2, markerMat);
-    markerInner.position.y = 0.09;
+    markerInner.position.y = 0.01;
     markerInner.renderOrder = 24;
     marker.add(markerInner);
 
@@ -253,34 +225,20 @@ export class FleetView {
     bar.group.visible = false;
     this.healthRoot.add(bar.group);
 
-    const contact = new THREE.Mesh(this.contactGeometry, this.contactMaterial);
-    contact.position.y = 0.03;
-    contact.renderOrder = 1;
-    contact.scale.set(cls.radius * 2.25, 1, cls.radius * 1.62);
-    this.markerRoot.add(contact);
-
-    const teamRing = new THREE.Mesh(this.teamRingGeometry, this.teamRingMaterials[ship.team]);
-    teamRing.position.y = 0.045;
-    teamRing.renderOrder = 2;
-    teamRing.scale.set(cls.radius * 1.24, 1, cls.radius * 1.24);
-    this.markerRoot.add(teamRing);
-
     view = {
       shipId: ship.id,
       team: ship.team,
       classKey: ship.classKey,
-      radius: cls.radius,
+      radius: localRadius,
       model,
       hitProxy,
       marker,
       markerMat,
-      markerBase: cls.radius * 1.24,
+      markerBase: localRadius * 1.24,
       bar,
       barWidth: cls.barWidth,
-      barHeight: cls.height + 1.08,
-      teamRing,
-      teamRingBase: cls.radius * 1.24,
-      contact,
+      barHeight: cls.height * 0.8 + 0.6,
+      lift: (((ship.id * 7) % 5) - 2) * 0.42,
       dead: false,
       spawn: 1,
       recoil: 0,
@@ -300,6 +258,7 @@ export class FleetView {
   }
 
   syncProjectiles(sim, time) {
+    const inv = 1 / VISUAL_SCALE;
     const aliveIds = new Set();
     for (const proj of sim.projectiles) {
       aliveIds.add(proj.id);
@@ -310,9 +269,9 @@ export class FleetView {
         this.projectileRoot.add(mesh);
         this.projectileViews.set(proj.id, mesh);
       }
-      mesh.position.set(proj.x, 1.48, proj.z);
+      mesh.position.set(proj.x * inv, 1.48, proj.z * inv);
       mesh.rotation.y = Math.atan2(proj.vx, proj.vz);
-      const pulse = 1 + 0.09 * Math.sin(time * 28 + proj.id * 1.7);
+      const pulse = 1 + 0.09 * Math.sin(time * 18 + proj.id * 1.7);
       mesh.scale.setScalar(pulse);
     }
     for (const [id, mesh] of this.projectileViews) {
@@ -369,6 +328,7 @@ export class FleetView {
   }
 
   sync(sim, events, dt, time, selectedIds, inspectedId, hoverId) {
+    const inv = 1 / VISUAL_SCALE;
     const focusTargets = new Set();
     for (const id of selectedIds) {
       const ship = sim.shipById(id);
@@ -384,39 +344,33 @@ export class FleetView {
           view.model.visible = false;
           view.bar.group.visible = false;
           view.marker.visible = false;
-          view.teamRing.visible = false;
-          view.contact.visible = false;
         }
         continue;
       }
       view.dead = false;
       view.model.visible = true;
-      view.teamRing.visible = true;
-      view.contact.visible = true;
-      view.teamRing.position.set(ship.x, 0.045, ship.z);
-      const ringPulse = 1 + 0.02 * Math.sin(time * 1.5 + view.bobPhase);
-      view.teamRing.scale.set(view.teamRingBase * ringPulse, 1, view.teamRingBase * ringPulse);
-      view.teamRing.rotation.y = time * (ship.team === 0 ? 0.1 : -0.1);
-      view.contact.position.set(ship.x, 0.03, ship.z);
+      const lx = ship.x * inv;
+      const lz = ship.z * inv;
       view.spawn = Math.min(1, view.spawn + dt * 2.8);
       const spawnEase = 1 - Math.pow(1 - view.spawn, 3);
-      view.model.position.set(ship.x, 0.24 + Math.sin(time * 1.05 + view.bobPhase) * 0.11, ship.z);
+      const hover = 0.24 + view.lift + Math.sin(time * 0.55 + view.bobPhase) * 0.12;
+      view.model.position.set(lx, hover, lz);
       view.model.rotation.y = ship.heading;
-      const bank = THREE.MathUtils.clamp(-ship.angularVel * 0.045, -0.22, 0.22);
-      view.model.rotation.z += (bank - view.model.rotation.z) * Math.min(1, 5 * dt);
-      view.model.rotation.x = Math.cos(time * 0.9 + view.bobPhase) * 0.012;
+      const bank = THREE.MathUtils.clamp(-ship.angularVel * 0.22, -0.2, 0.2);
+      view.model.rotation.z += (bank - view.model.rotation.z) * Math.min(1, 3.2 * dt);
+      view.model.rotation.x = Math.cos(time * 0.5 + view.bobPhase) * 0.014;
       view.model.scale.setScalar(0.98 + spawnEase * 0.16);
 
       const cls = SHIP_CLASSES[ship.classKey];
       const speedRatio = Math.hypot(ship.vx, ship.vz) / cls.speed;
       const userData = view.model.userData;
       for (const plume of userData.plumes) {
-        const flicker = 0.5 + 0.5 * Math.sin(time * 43 + plume.phase);
-        const shimmer = 0.5 + 0.5 * Math.sin(time * 19 + plume.phase * 1.7);
-        const stretch = 0.76 + speedRatio * 0.34 + flicker * 0.14 + shimmer * 0.04;
-        const width = 0.88 + flicker * 0.12;
+        const flicker = 0.5 + 0.5 * Math.sin(time * 27 + plume.phase);
+        const shimmer = 0.5 + 0.5 * Math.sin(time * 12 + plume.phase * 1.7);
+        const stretch = 0.72 + speedRatio * 0.34 + flicker * 0.13 + shimmer * 0.04;
+        const width = 0.86 + flicker * 0.12;
         plume.outer.scale.set(width, width, stretch);
-        const corePulse = 0.84 + (0.5 + 0.5 * Math.sin(time * 47 + plume.phase * 2.1)) * 0.12;
+        const corePulse = 0.82 + (0.5 + 0.5 * Math.sin(time * 31 + plume.phase * 2.1)) * 0.13;
         plume.core.scale.set(corePulse, corePulse, stretch * 0.82);
       }
 
@@ -425,13 +379,13 @@ export class FleetView {
       userData.turrets.forEach((turret, index) => {
         const localDesired = wrapAngle(targetAngle - ship.heading);
         const current = view.turretAim[index] || 0;
-        const next = current + wrapAngle(localDesired - current) * Math.min(1, 6 * dt);
+        const next = current + wrapAngle(localDesired - current) * Math.min(1, 3.2 * dt);
         turret.group.rotation.y = next;
         view.turretAim[index] = next;
         if (turret.baseZ === undefined) turret.baseZ = turret.group.position.z;
         turret.group.position.z = turret.baseZ - view.recoil * 0.24;
       });
-      if (view.recoil > 0) view.recoil = Math.max(0, view.recoil - dt * 8.5);
+      if (view.recoil > 0) view.recoil = Math.max(0, view.recoil - dt * 5.5);
 
       const selected = selectedIds.has(ship.id);
       const inspected = inspectedId === ship.id;
@@ -440,14 +394,14 @@ export class FleetView {
       const showMarker = selected || inspected || hovered;
       view.marker.visible = showMarker;
       if (showMarker) {
-        view.marker.position.set(ship.x, 0.08, ship.z);
-        const pulse = 1 + 0.03 * Math.sin(time * 4.6 + view.bobPhase);
+        view.marker.position.set(lx, 0.08 + view.lift, lz);
+        const pulse = 1 + 0.03 * Math.sin(time * 3.4 + view.bobPhase);
         const scale = view.markerBase * pulse;
         view.marker.scale.set(scale, 1, scale);
-        view.marker.rotation.y = time * (selected ? 0.45 : 0.22);
+        view.marker.rotation.y = time * (selected ? 0.32 : 0.16);
         if (ship.team === 1) view.markerMat.color.set('#ffb079');
-        else view.markerMat.color.set('#62e9ff');
-        view.markerMat.opacity = selected ? 0.86 : inspected ? 0.8 : 0.52;
+        else view.markerMat.color.set('#93f2ff');
+        view.markerMat.opacity = selected ? 1.0 : inspected ? 0.9 : 0.6;
       }
 
       const showBar =
@@ -458,7 +412,7 @@ export class FleetView {
         ship.hp < ship.maxHp - 0.01;
       view.bar.group.visible = showBar;
       if (showBar) {
-        view.bar.group.position.set(ship.x, view.barHeight, ship.z);
+        view.bar.group.position.set(lx, view.barHeight + view.lift, lz);
         view.bar.group.quaternion.copy(this.camera.quaternion);
         const ratio = Math.max(0, Math.min(1, ship.hp / ship.maxHp));
         view.bar.fill.scale.x = Math.max(0.001, ratio);
@@ -474,12 +428,12 @@ export class FleetView {
       const targetShip = sim.shipById(singleTargetId);
       if (targetView && targetShip && targetShip.alive) {
         this.targetPulse.visible = true;
-        this.targetPulse.position.set(targetShip.x, 0.125, targetShip.z);
-        const scale = targetView.radius * 1.5 * (1 + 0.035 * Math.sin(time * 5));
+        this.targetPulse.position.set(targetShip.x * inv, 0.12 + targetView.lift, targetShip.z * inv);
+        const scale = targetView.radius * 1.5 * (1 + 0.035 * Math.sin(time * 4.4));
         this.targetPulse.scale.set(scale, 1, scale);
         this.targetPulse.rotation.y = 0;
-        this.targetPulseMats.bracketMat.opacity = 0.82 + 0.15 * Math.sin(time * 6);
-        this.targetPulseMats.crossMat.opacity = 0.6 + 0.2 * Math.sin(time * 6 + 1.4);
+        this.targetPulseMats.bracketMat.opacity = 0.82 + 0.15 * Math.sin(time * 5.4);
+        this.targetPulseMats.crossMat.opacity = 0.6 + 0.2 * Math.sin(time * 5.4 + 1.4);
       } else {
         this.targetPulse.visible = false;
       }

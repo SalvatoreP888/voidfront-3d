@@ -13,7 +13,7 @@ function geo(key, make) {
   return geometry;
 }
 
-// Round shapes are flattened vertically for a low-poly tabletop silhouette.
+// Round shapes are flattened vertically for a low-poly fleet silhouette.
 function hullZ(rFront, rBack, length, segments, key) {
   return geo(key, () => {
     const g = new THREE.CylinderGeometry(rFront, rBack, length, segments, 1);
@@ -173,10 +173,10 @@ function addTurret(group, mats, turrets, x, y, z, scale = 1, barrels = 1) {
 }
 
 function addHitProxy(group, ship, radius) {
-  const cls = SHIP_CLASSES[ship.classKey];
+  // `radius` is in model-local units; the fleet root applies VISUAL_SCALE.
   const hit = new THREE.Mesh(geo('hit-proxy', () => new THREE.SphereGeometry(1, 12, 8)), hitMaterial);
-  hit.position.set(0, 1.6, 0);
-  hit.scale.set(radius * 1.35, 3.1, cls.radius * 1.65);
+  hit.position.set(0, 1.5, 0);
+  hit.scale.set(radius * 1.05, 2.6, radius * 1.35);
   hit.userData.shipId = ship.id;
   hit.userData.pickProxy = true;
   group.add(hit);

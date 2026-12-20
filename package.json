@@ -1,8 +1,8 @@
 {
   "name": "voidfront-3d",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "Voidfront 3D — a stylized low-poly tabletop fleet skirmish built from scratch with Three.js.",
+  "description": "Voidfront 3D — a stylized low-poly open-space fleet battle built from scratch with Three.js.",
   "type": "module",
   "scripts": {
     "dev": "vite",

@@ -264,9 +264,9 @@ html, body {
 .selection-card {
   position: absolute;
   z-index: 4;
-  left: 28px;
+  left: 24px;
   bottom: 68px;
-  width: 312px;
+  width: 296px;
   min-height: 92px;
   padding: 13px 16px 14px;
   border: 1px solid var(--line);
@@ -386,7 +386,7 @@ html, body {
   gap: 12px;
   font-size: 10px;
   letter-spacing: 0.14em;
-  color: var(--dim);
+  color: #8aa4b4;
   font-weight: 600;
 }
 .hint-group kbd {

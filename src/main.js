@@ -1,14 +1,16 @@
 import './style.css';
-import { Simulation, SHIP_CLASSES } from './sim.js';
+import { Simulation, SHIP_CLASSES, SPACE_RADIUS } from './sim.js';
 import { Stage } from './stage.js';
 import { FleetView } from './fleetView.js';
 import { Effects } from './effects.js';
 import { Hud } from './hud.js';
+import { SwarmView } from './swarm.js';
 
 const canvas = document.getElementById('stage');
 const stage = new Stage(canvas);
 const effects = new Effects(stage.scene);
 const fleetView = new FleetView(stage.scene, stage.camera);
+const swarm = new SwarmView(stage.scene);
 
 let baseSeed = 0x5eed;
 let sim = new Simulation(baseSeed);
@@ -63,6 +65,7 @@ function bindSimulation(nextSim) {
     fleetView.handleEvent(evt);
   }
   fleetView.sync(sim, [], 0, sim.time, state.selectedIds, state.inspectedId, state.hoverId);
+  swarm.sync(sim, sim.time);
   hud.update(sim, {
     selectedIds: state.selectedIds,
     inspectedId: state.inspectedId,
@@ -176,9 +179,9 @@ function handleCommand(event) {
       hud.notify('FOCUS FIRE', `${ship.name} · ${cls.role}`);
     }
   } else {
-    const point = stage.raycastTable(event.clientX, event.clientY);
+    const point = stage.raycastPlane(event.clientX, event.clientY);
     if (!point) return;
-    if (Math.hypot(point.x, point.z) > 72) return;
+    if (Math.hypot(point.x, point.z) > SPACE_RADIUS) return;
     if (sim.commandMove(selected, point.x, point.z)) {
       hud.notify('MOVE ORDER', `${selected.length} ship${selected.length === 1 ? '' : 's'}`);
     }
@@ -278,7 +281,7 @@ function drainEvents() {
 
 function advanceSimulation(dt) {
   const FIXED = 1 / 60;
-  const steps = Math.max(1, Math.min(60 * 180, Math.round(dt / FIXED)));
+  const steps = Math.max(1, Math.min(60 * 360, Math.round(dt / FIXED)));
   for (let i = 0; i < steps; i++) {
     if (sim.outcome) break;
     sim.step(FIXED);
@@ -286,6 +289,7 @@ function advanceSimulation(dt) {
   }
   pruneSelection();
   fleetView.sync(sim, [], 0, sim.time, state.selectedIds, state.inspectedId, state.hoverId);
+  swarm.sync(sim, sim.time);
   if (sim.outcome && !state.outcomeShown) {
     state.outcomeShown = true;
     hud.showOutcome(sim);
@@ -309,6 +313,7 @@ window.__VF3D = {
   },
   stage,
   fleetView,
+  swarm,
   effects,
   hud,
   restart,
@@ -318,7 +323,7 @@ window.__VF3D = {
   projectShip(id) {
     const ship = sim.shipById(id);
     if (!ship) return null;
-    return stage.projectPoint(ship.x, 1.6, ship.z);
+    return stage.projectPoint(ship.x, 5.0, ship.z);
   },
   projectPoint(x, y, z) {
     return stage.projectPoint(x, y, z);
@@ -402,6 +407,7 @@ function frame(now) {
 
   pruneSelection();
   fleetView.sync(sim, [], state.paused ? 0 : realDt, sim.time, state.selectedIds, state.inspectedId, state.hoverId);
+  swarm.sync(sim, sim.time);
   effects.update(state.paused ? 0 : realDt, sim.time);
   hud.update(sim, {
     selectedIds: state.selectedIds,

@@ -59,6 +59,7 @@ export class Hud {
   }
 
   setText(el, key, value) {
+    if (!el) return;
     if (this._last[key] === value) return;
     this._last[key] = value;
     el.textContent = value;
@@ -73,8 +74,7 @@ export class Hud {
 
   update(sim, { selectedIds, inspectedId, paused, speed }) {
     this.setText(this.clock, 'clock', formatTime(sim.time));
-    this.setText(this.sectorTag, 'sector', `SECTOR 07 · RUN ${sim.seed}`);
-    this.setText(this.seedTag, 'seed', `${sim.seed}`);
+    this.setText(this.sectorTag, 'sector', `OPEN SPACE · RUN ${sim.seed}`);
 
     const totals = [0, 0, 0, 0];
     const counts = [0, 0];
@@ -131,7 +131,7 @@ export class Hud {
       this.selectionCard.innerHTML = `
         <div class="sel-empty">
           <strong>NO SHIPS SELECTED</strong>
-          <p>Left-click a friendly ship to inspect it and its orders. Shift-click to build a task group, then right-click the table to move or right-click an enemy to focus fire.</p>
+          <p>Left-click a friendly ship to inspect it and its orders. Shift-click to build a task group, then right-click open space to move or right-click an enemy to focus fire.</p>
         </div>`;
       return;
     }
@@ -180,7 +180,7 @@ export class Hud {
           <span class="sel-hp-val">${Math.ceil(hp)} / ${maxHp}</span>
         </div>
         <div class="sel-group-list">${chips}</div>
-        <div class="sel-weapon">Right-click terrain to move · right-click an enemy to focus fire</div>`;
+        <div class="sel-weapon">Right-click open space to move · right-click an enemy to focus fire</div>`;
       return;
     }
 

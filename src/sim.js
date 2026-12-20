@@ -1,8 +1,9 @@
-// Voidfront 3D — deterministic tabletop skirmish simulation.
+// Voidfront 3D — deterministic open-space fleet engagement simulation.
 // Pure data + fixed-step logic. No DOM, Three.js, wall-clock or Math.random.
 
-export const TABLE_RADIUS = 66;
-export const MAX_SHIP_RADIUS = 62;
+export const VISUAL_SCALE = 8;
+export const SPACE_RADIUS = 820;
+export const MAX_SHIP_RADIUS = 790;
 export const TEAM_NAMES = ['AEGIS', 'CRIMSON'];
 export const TEAM_COLOR = ['#62e9ff', '#ff9469'];
 export const TEAM_SOFT = ['#1b6f86', '#8a422b'];
@@ -12,19 +13,19 @@ export const SHIP_CLASSES = {
     key: 'lancer',
     name: 'Lancer',
     role: 'Frigate',
-    maxHp: 95,
-    speed: 19,
-    accel: 9,
-    turnRate: 4.2,
-    radius: 3.2,
-    range: 25,
-    optimal: 18,
-    strafe: 0.85,
-    damage: 6.5,
-    fireInterval: 0.26,
-    projectileSpeed: 82,
+    maxHp: 380,
+    speed: 40,
+    accel: 5.5,
+    turnRate: 1.5,
+    radius: 25.6,
+    range: 200,
+    optimal: 144,
+    strafe: 0.55,
+    damage: 7,
+    fireInterval: 0.36,
+    projectileSpeed: 230,
     projectileLife: 2.8,
-    muzzle: 2.2,
+    muzzle: 17.6,
     height: 4.4,
     barWidth: 7.2,
     weapon: 'Pulse Repeater',
@@ -35,19 +36,19 @@ export const SHIP_CLASSES = {
     key: 'bulwark',
     name: 'Bulwark',
     role: 'Cruiser',
-    maxHp: 235,
-    speed: 12.5,
-    accel: 6.5,
-    turnRate: 2.0,
-    radius: 4.8,
-    range: 33,
-    optimal: 24,
-    strafe: 0.42,
-    damage: 19,
-    fireInterval: 0.82,
-    projectileSpeed: 58,
-    projectileLife: 3.4,
-    muzzle: 4.8,
+    maxHp: 1100,
+    speed: 27,
+    accel: 3.4,
+    turnRate: 0.8,
+    radius: 38.4,
+    range: 264,
+    optimal: 192,
+    strafe: 0.34,
+    damage: 20,
+    fireInterval: 1.15,
+    projectileSpeed: 160,
+    projectileLife: 3.8,
+    muzzle: 38.4,
     height: 6.6,
     barWidth: 9.2,
     weapon: 'Plasma Battery',
@@ -58,19 +59,19 @@ export const SHIP_CLASSES = {
     key: 'sovereign',
     name: 'Sovereign',
     role: 'Dreadnought',
-    maxHp: 540,
-    speed: 7.2,
-    accel: 4.0,
-    turnRate: 1.15,
-    radius: 7.6,
-    range: 46,
-    optimal: 33,
-    strafe: 0.16,
-    damage: 46,
-    fireInterval: 2.65,
-    projectileSpeed: 120,
+    maxHp: 2600,
+    speed: 20,
+    accel: 2.2,
+    turnRate: 0.4,
+    radius: 60.8,
+    range: 368,
+    optimal: 264,
+    strafe: 0.12,
+    damage: 48,
+    fireInterval: 3.4,
+    projectileSpeed: 300,
     projectileLife: 1.2,
-    muzzle: 7.6,
+    muzzle: 60.8,
     height: 9.6,
     barWidth: 12.4,
     weapon: 'Spinal Lance',
@@ -81,17 +82,25 @@ export const SHIP_CLASSES = {
 };
 
 export const FLEET_ROSTER = [
-  { classKey: 'sovereign', name: 'Aegis Crown', x: -51, z: 0 },
-  { classKey: 'bulwark', name: 'Halo', x: -39, z: -25 },
-  { classKey: 'bulwark', name: 'Bastion', x: -37.5, z: 0 },
-  { classKey: 'bulwark', name: 'Vigil', x: -39, z: 25 },
-  { classKey: 'lancer', name: 'Aster', x: -37, z: -38 },
-  { classKey: 'lancer', name: 'Kestrel', x: -36, z: -13 },
-  { classKey: 'lancer', name: 'Lumen', x: -36, z: 13 },
-  { classKey: 'lancer', name: 'Pike', x: -37, z: 38 },
+  { classKey: 'sovereign', name: 'Aegis Crown', x: -560, z: -245 },
+  { classKey: 'sovereign', name: 'Aegis Dawn', x: -560, z: 105 },
+  { classKey: 'bulwark', name: 'Halo', x: -450, z: -455 },
+  { classKey: 'bulwark', name: 'Bastion', x: -450, z: -200 },
+  { classKey: 'bulwark', name: 'Vigil', x: -450, z: 60 },
+  { classKey: 'bulwark', name: 'Rampart', x: -450, z: 315 },
+  { classKey: 'lancer', name: 'Aster', x: -345, z: -585 },
+  { classKey: 'lancer', name: 'Kestrel', x: -345, z: -380 },
+  { classKey: 'lancer', name: 'Lumen', x: -345, z: -175 },
+  { classKey: 'lancer', name: 'Pike', x: -345, z: 35 },
+  { classKey: 'lancer', name: 'Vesper', x: -345, z: 240 },
+  { classKey: 'lancer', name: 'Wren', x: -345, z: 445 },
 ];
 
-const ENEMY_NAMES = ['Crimson Regent', 'Ember', 'Maw', 'Ruin', 'Vex', 'Rook', 'Scar', 'Wasp'];
+const ENEMY_NAMES = [
+  'Crimson Regent', 'Crimson Dusk',
+  'Ember', 'Maw', 'Ruin', 'Cinder',
+  'Vex', 'Rook', 'Scar', 'Wasp', 'Shard', 'Dire',
+];
 
 export function mulberry32(seed) {
   let t = seed >>> 0;
@@ -119,7 +128,7 @@ export function wrapAngle(a) {
   return a;
 }
 
-function clampToTable(x, z, limit = MAX_SHIP_RADIUS) {
+function clampToSpace(x, z, limit = MAX_SHIP_RADIUS) {
   const d = Math.hypot(x, z);
   if (d <= limit) return [x, z];
   return [(x / d) * limit, (z / d) * limit];
@@ -177,7 +186,7 @@ export class Simulation {
       targetId: null,
       focusId: null,
       order: null,
-      cooldown: 1.6 + slot * 0.07 + (team === 1 ? 0.18 : 0),
+      cooldown: 2.4 + slot * 0.09 + (team === 1 ? 0.3 : 0),
       hitFlash: 0,
       lastHitBy: null,
       kills: 0,
@@ -230,14 +239,15 @@ export class Simulation {
     const count = selected.length;
     const cols = Math.ceil(Math.sqrt(count));
     const rows = Math.ceil(count / cols);
-    const spacing = count > 5 ? 5.0 : 4.6;
-    const anchor = clampToTable(x, z, MAX_SHIP_RADIUS - 3);
+    const maxR = Math.max(...selected.map((ship) => ship.radius));
+    const spacing = maxR * 1.55 + 8;
+    const anchor = clampToSpace(x, z, MAX_SHIP_RADIUS - maxR);
     selected.forEach((ship, index) => {
       const col = index % cols;
       const row = Math.floor(index / cols);
       const ox = (col - (cols - 1) / 2) * spacing;
       const oz = (row - (rows - 1) / 2) * spacing;
-      const [tx, tz] = clampToTable(anchor[0] + ox, anchor[1] + oz, MAX_SHIP_RADIUS);
+      const [tx, tz] = clampToSpace(anchor[0] + ox, anchor[1] + oz, MAX_SHIP_RADIUS);
       ship.order = { x: tx, z: tz };
       ship.focusId = null;
     });
@@ -286,7 +296,7 @@ export class Simulation {
       this.moveShip(ship, target, dt);
     }
 
-    // 2. Keep ships from overlapping on the tabletop.
+    // 2. Keep ships from overlapping in the engagement volume.
     this.separateShips();
 
     // 3. Weapons.
@@ -304,14 +314,14 @@ export class Simulation {
       p.x += p.vx * dt;
       p.z += p.vz * dt;
       const target = this.shipById(p.targetId);
-      const hitRadius = target ? target.radius * 0.76 + (p.kind === 'plasma' ? 0.55 : 0.12) : 0;
+      const hitRadius = target ? target.radius * 0.76 + (p.kind === 'plasma' ? 5.0 : 1.0) : 0;
       const hit = target && target.alive && Math.hypot(p.x - target.x, p.z - target.z) <= hitRadius;
       if (hit) {
         const source = this.shipById(p.sourceId);
         this.projectiles.splice(i, 1);
         this.stats.shotsHit++;
         this.applyDamage(target, p.damage, source, p.kind);
-      } else if (p.age >= p.life || Math.hypot(p.x, p.z) > TABLE_RADIUS + 8) {
+      } else if (p.age >= p.life || Math.hypot(p.x, p.z) > SPACE_RADIUS + 80) {
         this.projectiles.splice(i, 1);
       }
     }
@@ -337,12 +347,12 @@ export class Simulation {
       const dx = ship.order.x - ship.x;
       const dz = ship.order.z - ship.z;
       const d = Math.hypot(dx, dz);
-      if (d <= 1.25) {
+      if (d <= 10) {
         ship.order = null;
       } else {
         dirX = dx / d;
         dirZ = dz / d;
-        desiredSpeed = cls.speed * (d < 5 ? 0.55 : 1);
+        desiredSpeed = cls.speed * (d < 36 ? 0.55 : 1);
       }
     }
 
@@ -372,7 +382,7 @@ export class Simulation {
 
     ship.x += ship.vx * dt;
     ship.z += ship.vz * dt;
-    const [cx, cz] = clampToTable(ship.x, ship.z, MAX_SHIP_RADIUS);
+    const [cx, cz] = clampToSpace(ship.x, ship.z, MAX_SHIP_RADIUS);
     if (cx !== ship.x || cz !== ship.z) {
       ship.x = cx;
       ship.z = cz;
@@ -381,7 +391,7 @@ export class Simulation {
     const speed = Math.hypot(ship.vx, ship.vz);
     let faceX;
     let faceZ;
-    if (speed > 0.65) {
+    if (speed > 1.6) {
       faceX = ship.vx;
       faceZ = ship.vz;
     } else if (target) {
@@ -409,7 +419,7 @@ export class Simulation {
         if (!b.alive) continue;
         let dx = b.x - a.x;
         let dz = b.z - a.z;
-        const minD = a.radius + b.radius + 0.55;
+        const minD = a.radius + b.radius + 4.5;
         const d2 = dx * dx + dz * dz;
         if (d2 >= minD * minD) continue;
         let d = Math.sqrt(d2);
@@ -425,8 +435,8 @@ export class Simulation {
         a.z -= nz * overlap;
         b.x += nx * overlap;
         b.z += nz * overlap;
-        [a.x, a.z] = clampToTable(a.x, a.z, MAX_SHIP_RADIUS);
-        [b.x, b.z] = clampToTable(b.x, b.z, MAX_SHIP_RADIUS);
+        [a.x, a.z] = clampToSpace(a.x, a.z, MAX_SHIP_RADIUS);
+        [b.x, b.z] = clampToSpace(b.x, b.z, MAX_SHIP_RADIUS);
       }
     }
   }

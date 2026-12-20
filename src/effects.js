@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { teamMaterials } from './models.js';
-import { TEAM_COLOR, mulberry32 } from './sim.js';
+import { TEAM_COLOR, VISUAL_SCALE, mulberry32 } from './sim.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
@@ -27,6 +27,7 @@ export class Effects {
   constructor(scene) {
     this.group = new THREE.Group();
     this.group.name = 'fx';
+    this.group.scale.setScalar(VISUAL_SCALE);
     scene.add(this.group);
     this.rng = mulberry32(0x51f15e);
     this.particles = [];
@@ -226,6 +227,8 @@ export class Effects {
     headGeo.translate(0, 4.85, 0);
     const baseGeo = new THREE.RingGeometry(0.34, 0.68, 4, 1);
     baseGeo.rotateX(-Math.PI / 2);
+    const crossGeo = new THREE.PlaneGeometry(2.5, 0.13);
+    crossGeo.rotateX(-Math.PI / 2);
     for (let i = 0; i < 6; i++) {
       const material = new THREE.MeshBasicMaterial({
         color: '#62e9ff',
@@ -241,7 +244,13 @@ export class Effects {
       const head = new THREE.Mesh(headGeo, material);
       const base = new THREE.Mesh(baseGeo, material);
       base.position.y = 0.05;
-      group.add(core, head, base);
+      const crossA = new THREE.Mesh(crossGeo, material);
+      const crossB = new THREE.Mesh(crossGeo, material);
+      crossA.rotation.y = Math.PI / 4;
+      crossB.rotation.y = -Math.PI / 4;
+      crossA.position.y = 0.09;
+      crossB.position.y = 0.09;
+      group.add(core, head, base, crossA, crossB);
       group.visible = false;
       this.group.add(group);
       this.waypoints.push({ group, material, base, active: false, life: 0, maxLife: 0.9 });
@@ -439,14 +448,20 @@ export class Effects {
 
   handleEvent(evt) {
     if (!evt) return;
-    if (evt.type === 'fire') this.spawnMuzzle(evt);
-    else if (evt.type === 'hit') this.spawnHit(evt);
-    else if (evt.type === 'death') this.spawnDeath(evt);
-    else if (evt.type === 'beam') this.spawnBeam(evt);
-    else if (evt.type === 'command') this.spawnOrderPulse(evt.x, evt.z, evt.team ?? 0);
+    // FX live in a uniformly scaled group; convert world coordinates into local space.
+    const local = { ...evt };
+    const inv = 1 / VISUAL_SCALE;
+    for (const key of ['x', 'z', 'x1', 'z1', 'x2', 'z2']) {
+      if (typeof local[key] === 'number') local[key] *= inv;
+    }
+    if (evt.type === 'fire') this.spawnMuzzle(local);
+    else if (evt.type === 'hit') this.spawnHit(local);
+    else if (evt.type === 'death') this.spawnDeath(local);
+    else if (evt.type === 'beam') this.spawnBeam(local);
+    else if (evt.type === 'command') this.spawnOrderPulse(local.x, local.z, local.team ?? 0);
     else if (evt.type === 'focus') {
-      this.spawnRing(evt.x, evt.z, { color: '#ffb079', startR: 0.8, endR: 7.4, life: 0.55, opacity: 0.8 });
-      this.spawnRing(evt.x, evt.z, { color: '#fff0dc', startR: 2.0, endR: 3.2, life: 0.3, opacity: 0.55 });
+      this.spawnRing(local.x, local.z, { color: '#ffb079', startR: 0.8, endR: 7.4, life: 0.55, opacity: 0.8 });
+      this.spawnRing(local.x, local.z, { color: '#fff0dc', startR: 2.0, endR: 3.2, life: 0.3, opacity: 0.55 });
     }
   }
 
@@ -491,9 +506,8 @@ export class Effects {
   spawnOrderPulse(x, z, team = 0) {
     const color = TEAM_COLOR[team];
     this.spawnWaypoint(x, z, team);
-    this.spawnRing(x, z, { color, startR: 0.5, endR: 3.6, life: 0.55, opacity: 0.9 });
-    this.spawnRing(x, z, { color: '#f0fdff', startR: 1.3, endR: 2.3, life: 0.3, delay: 0.02, opacity: 0.72 });
-    this.spawnRing(x, z, { color, startR: 3.2, endR: 5.4, life: 0.62, delay: 0.1, opacity: 0.42 });
+    this.spawnRing(x, z, { color, startR: 1.0, endR: 5.2, life: 0.62, opacity: 0.42 });
+    this.spawnRing(x, z, { color, startR: 3.2, endR: 6.4, life: 0.7, delay: 0.1, opacity: 0.22 });
     const c = this.colorVec(color);
     for (let i = 0; i < 10; i++) {
       const a = this.rng() * Math.PI * 2;
