@@ -17,7 +17,7 @@ function craftGeometry() {
 export class SwarmView {
   constructor(scene) {
     this.scene = scene;
-    this.count = 36;
+    this.count = 60;
     this.rng = mulberry32(0x5a1a3c);
     const geo = craftGeometry();
     const perTeam = this.count;
@@ -49,18 +49,24 @@ export class SwarmView {
     for (let team = 0; team < 2; team++) {
       const teamItems = [];
       for (let i = 0; i < perTeam; i++) {
-        let anchorSlot;
-        if (i < 20) anchorSlot = i % 2; // 10 escorts around each Sovereign
-        else if (i < 28) anchorSlot = 2 + ((i - 20) % 4); // 2 around each Bulwark
-        else anchorSlot = 6 + ((i - 28) % 6); // 1-2 around each Lancer
+        let anchorClass;
+        let anchorIndex;
+        if (i < 24) {
+          anchorClass = 'sovereign'; anchorIndex = i % 4; // 6 escorts around each Sovereign
+        } else if (i < 48) {
+          anchorClass = 'bulwark'; anchorIndex = (i - 24) % 8; // 3 around each Bulwark
+        } else {
+          anchorClass = 'lancer'; anchorIndex = (i - 48) % 12; // 1 around each Lancer
+        }
         const angle = (i / perTeam) * Math.PI * 2 + this.rng() * 1.6;
         teamItems.push({
-          anchorSlot,
+          anchorClass,
+          anchorIndex,
           angle,
           orbitSpeed: (this.rng() > 0.5 ? 1 : -1) * (0.025 + this.rng() * 0.05),
-          radiusX: 50 + this.rng() * 115,
-          radiusZ: 40 + this.rng() * 95,
-          altitude: -42 + this.rng() * 86,
+          radiusX: 46 + this.rng() * 115,
+          radiusZ: 36 + this.rng() * 92,
+          altitude: -46 + this.rng() * 94,
           bob: this.rng() * Math.PI * 2,
           scale: 0.72 + this.rng() * 0.55,
           yaw: (this.rng() - 0.5) * 0.5,
@@ -79,8 +85,15 @@ export class SwarmView {
       const teamItems = this.items[team];
       for (let i = 0; i < teamItems.length; i++) {
         const item = teamItems[i];
-        const anchor = sim.ships[team * 12 + item.anchorSlot];
-        if (!anchor || !anchor.alive) {
+        let anchor = null;
+        let count = 0;
+        for (const ship of sim.ships) {
+          if (ship.team !== team || !ship.alive || ship.warp > 0 || ship.classKey !== item.anchorClass) continue;
+          if (count === item.anchorIndex) { anchor = ship; break; }
+          count++;
+        }
+        if (!anchor) anchor = sim.ships.find((ship) => ship.team === team && ship.alive && ship.warp === 0 && ship.classKey === item.anchorClass) || null;
+        if (!anchor) {
           dummy.position.set(0, -9999, 0);
           dummy.scale.setScalar(0.001);
           dummy.rotation.set(0, 0, 0);

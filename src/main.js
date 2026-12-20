@@ -5,6 +5,18 @@ import { FleetView } from './fleetView.js';
 import { Effects } from './effects.js';
 import { Hud } from './hud.js';
 import { SwarmView } from './swarm.js';
+import {
+  SYSTEMS,
+  WAR_STORAGE_KEY,
+  createWarState,
+  hydrateWarState,
+  serializeWarState,
+  resetWarState,
+  applyBattleResult,
+  warSummary,
+  frontLine,
+} from './war.js';
+import { WarMapUI } from './warUi.js';
 
 const canvas = document.getElementById('stage');
 const stage = new Stage(canvas);
@@ -12,9 +24,20 @@ const effects = new Effects(stage.scene);
 const fleetView = new FleetView(stage.scene, stage.camera);
 const swarm = new SwarmView(stage.scene);
 
+function loadWar() {
+  try {
+    const raw = localStorage.getItem(WAR_STORAGE_KEY);
+    return raw ? hydrateWarState(raw) : createWarState();
+  } catch {
+    return createWarState();
+  }
+}
+let war = loadWar();
 let baseSeed = 0x5eed;
 let sim = new Simulation(baseSeed);
 const state = {
+  mode: 'theater',
+  systemId: null,
   paused: false,
   speed: 1,
   selectedIds: new Set(),
@@ -24,6 +47,16 @@ const state = {
   ready: false,
   initialised: false,
 };
+function systemById(id) {
+  return SYSTEMS.find((system) => system.id === id) || null;
+}
+function persistWar() {
+  try {
+    localStorage.setItem(WAR_STORAGE_KEY, serializeWarState(war));
+  } catch {
+    // Storage may be unavailable in private contexts; the war still lives in memory.
+  }
+}
 const keys = new Set();
 let pointerDown = null;
 
@@ -35,6 +68,12 @@ const hud = new Hud({
   },
   onRestart: () => restart(),
   onSelectAll: () => selectAll(),
+  onWarMap: () => returnToTheater(),
+});
+
+const warMapUI = new WarMapUI({
+  onDeploy: (systemId) => startBattle(systemId),
+  onReset: () => resetWar(),
 });
 
 function updateDebug() {
@@ -64,6 +103,7 @@ function bindSimulation(nextSim) {
     effects.handleEvent(evt);
     fleetView.handleEvent(evt);
   }
+  if (state.mode === 'battle' && sim.ships.some((s) => s.warp > 0)) effects.openWarpRifts(4.3);
   fleetView.sync(sim, [], 0, sim.time, state.selectedIds, state.inspectedId, state.hoverId);
   swarm.sync(sim, sim.time);
   hud.update(sim, {
@@ -71,24 +111,105 @@ function bindSimulation(nextSim) {
     inspectedId: state.inspectedId,
     paused: state.paused,
     speed: state.speed,
+    system: systemById(state.systemId),
   });
   updateDebug();
 }
 
-function restart() {
+function setBattleWorldVisible(visible) {
+  for (const root of [fleetView.root, fleetView.markerRoot, fleetView.healthRoot, fleetView.projectileRoot, effects.group]) {
+    root.visible = visible;
+  }
+  for (const mesh of swarm.meshes) mesh.visible = visible;
+}
+
+function refreshWarUI() {
+  if (typeof stage.setTheaterOwnership === 'function') stage.setTheaterOwnership(war);
+  if (typeof warMapUI !== 'undefined') warMapUI.render(war);
+}
+
+function startBattle(systemId) {
+  const system = systemById(systemId);
+  if (!system) return;
+  state.mode = 'battle';
+  state.systemId = systemId;
+  state.outcomeShown = false;
+  document.body.dataset.mode = 'battle';
+  stage.enterBattle(systemId);
+  setBattleWorldVisible(true);
+  const seed = baseSeed;
   baseSeed = (baseSeed + 1) >>> 0;
-  bindSimulation(new Simulation(baseSeed));
+  bindSimulation(new Simulation(seed));
+  hud.notify('WARPING IN', `${system.name} · both fleets arriving`);
+  updateDebug();
+}
+
+function returnToTheater() {
+  state.mode = 'theater';
+  state.systemId = null;
+  state.outcomeShown = false;
+  state.paused = false;
+  state.selectedIds.clear();
+  state.inspectedId = null;
+  state.hoverId = null;
+  document.body.dataset.mode = 'theater';
+  hud.hideOutcome();
+  hud.dismissToast();
+  effects.clear();
+  stage.setMode('theater');
+  setBattleWorldVisible(false);
+  refreshWarUI();
+  updateDebug();
+}
+
+function resetWar() {
+  war = resetWarState();
+  persistWar();
+  refreshWarUI();
+  if (state.mode === 'theater') stage.setTheaterOwnership(war);
+  updateDebug();
+}
+
+function resolveCampaign() {
+  const system = systemById(state.systemId);
+  const result = sim.outcome?.result === 'victory' ? 'victory' : sim.outcome?.result === 'defeat' ? 'defeat' : 'draw';
+  const resultInfo = applyBattleResult(war, state.systemId, result);
+  persistWar();
+  refreshWarUI();
+  const nextId = frontLine(war);
+  const next = nextId ? systemById(nextId) : null;
+  return {
+    systemName: system ? system.name : state.systemId,
+    result,
+    resultInfo,
+    summary: resultInfo.summary,
+    nextFrontName: next ? next.name : null,
+  };
+}
+
+function showOutcomeIfNeeded() {
+  if (!sim.outcome || state.outcomeShown || state.mode !== 'battle') return;
+  state.outcomeShown = true;
+  const campaign = resolveCampaign();
+  hud.showOutcome(sim, campaign);
+}
+
+function restart() {
+  if (state.mode !== 'battle') return;
+  const seed = baseSeed;
+  baseSeed = (baseSeed + 1) >>> 0;
+  bindSimulation(new Simulation(seed));
   stage.cancelIntro();
 }
 
 function togglePause() {
-  if (sim.outcome) return;
+  if (state.mode !== 'battle' || sim.outcome) return;
   state.paused = !state.paused;
   updateDebug();
 }
 
 function selectAll() {
-  if (sim.outcome) return;
+  if (state.mode !== 'battle' || sim.outcome) return;
   state.selectedIds = new Set(sim.aliveShips(0).map((ship) => ship.id));
   state.inspectedId = null;
   hud.dismissToast();
@@ -141,7 +262,7 @@ function pruneSelection() {
 }
 
 function handleSelect(event) {
-  if (sim.outcome) return;
+  if (state.mode !== 'battle' || sim.outcome) return;
   const ship = pickShipAt(event.clientX, event.clientY);
   const additive = event.shiftKey || event.ctrlKey || event.metaKey;
   if (ship && ship.team === 0) {
@@ -163,7 +284,7 @@ function handleSelect(event) {
 }
 
 function handleCommand(event) {
-  if (sim.outcome) return;
+  if (state.mode !== 'battle' || sim.outcome) return;
   let selected = [...state.selectedIds].filter((id) => {
     const ship = sim.shipById(id);
     return ship && ship.alive;
@@ -194,6 +315,7 @@ function handleCommand(event) {
 }
 
 canvas.addEventListener('pointerdown', (event) => {
+  if (state.mode !== 'battle') return;
   if (stage.introActive) stage.cancelIntro();
   if (event.button === 0 || event.button === 2) {
     pointerDown = { x: event.clientX, y: event.clientY, button: event.button };
@@ -203,6 +325,7 @@ canvas.addEventListener('pointerdown', (event) => {
 });
 
 window.addEventListener('pointermove', (event) => {
+  if (state.mode !== 'battle') return;
   if (pointerDown) return;
   if (event.target !== canvas) {
     if (state.hoverId !== null) state.hoverId = null;
@@ -215,7 +338,7 @@ window.addEventListener('pointermove', (event) => {
 });
 
 window.addEventListener('pointerup', (event) => {
-  if (!pointerDown) return;
+  if (state.mode !== 'battle' || !pointerDown) return;
   const down = pointerDown;
   pointerDown = null;
   canvas.classList.remove('dragging');
@@ -236,6 +359,7 @@ canvas.addEventListener('contextmenu', (event) => event.preventDefault());
 
 window.addEventListener('keydown', (event) => {
   if (event.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target.tagName)) return;
+  if (state.mode !== 'battle') return;
   const code = event.code;
   if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(code)) {
     keys.add(code);
@@ -269,36 +393,44 @@ window.addEventListener('keyup', (event) => {
 });
 
 window.addEventListener('blur', () => keys.clear());
-window.addEventListener('resize', () => stage.resize());
+window.addEventListener('resize', () => {
+  stage.resize();
+  stage.setCompactView(window.innerWidth <= 900);
+});
 
 function drainEvents() {
   const events = sim.drainEvents();
   for (const evt of events) {
     effects.handleEvent(evt);
     fleetView.handleEvent(evt);
+    if (evt.type === 'reinforce') {
+      const label = evt.team === 0 ? 'AEGIS' : 'CRIMSON';
+      hud.notify('REINFORCEMENTS', `${label} reserve wave ${evt.wave} warping in · ${evt.count} ships`);
+    }
   }
 }
 
 function advanceSimulation(dt) {
+  if (state.mode !== 'battle') return;
   const FIXED = 1 / 60;
-  const steps = Math.max(1, Math.min(60 * 360, Math.round(dt / FIXED)));
+  const steps = Math.max(1, Math.min(60 * 600, Math.round(dt / FIXED)));
   for (let i = 0; i < steps; i++) {
     if (sim.outcome) break;
     sim.step(FIXED);
     drainEvents();
+    effects.update(FIXED, sim.time);
+    if (sim.outcome) break;
   }
   pruneSelection();
   fleetView.sync(sim, [], 0, sim.time, state.selectedIds, state.inspectedId, state.hoverId);
   swarm.sync(sim, sim.time);
-  if (sim.outcome && !state.outcomeShown) {
-    state.outcomeShown = true;
-    hud.showOutcome(sim);
-  }
+  showOutcomeIfNeeded();
   hud.update(sim, {
     selectedIds: state.selectedIds,
     inspectedId: state.inspectedId,
     paused: state.paused,
     speed: state.speed,
+    system: systemById(state.systemId),
   });
   stage.render();
 }
@@ -311,12 +443,21 @@ window.__VF3D = {
   get sim() {
     return sim;
   },
+  get war() {
+    return war;
+  },
+  get warState() {
+    return warSummary(war);
+  },
   stage,
   fleetView,
   swarm,
   effects,
   hud,
   restart,
+  startBattle,
+  returnToTheater,
+  resetWar,
   selectAll,
   togglePause,
   pickShipAt,
@@ -364,7 +505,10 @@ window.__VF3D = {
   },
 };
 
+stage.setCompactView(window.innerWidth <= 900);
 bindSimulation(sim);
+refreshWarUI();
+returnToTheater();
 state.initialised = true;
 
 let lastNow = performance.now();
@@ -379,8 +523,8 @@ function frame(now) {
   lastNow = now;
   elapsed += realDt;
 
-  // Camera pan with WASD / arrows.
-  if (!stage.introActive) {
+  // Camera pan with WASD / arrows (battle space only).
+  if (state.mode === 'battle' && !stage.introActive) {
     const dx = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
     const dz = (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) - (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0);
     if (dx || dz) stage.pan(dx, dz, realDt);
@@ -388,37 +532,36 @@ function frame(now) {
 
   stage.update(realDt, elapsed);
 
-  if (!state.paused && !sim.outcome) {
-    accumulator += realDt * state.speed;
-    const FIXED = 1 / 60;
-    let steps = 0;
-    while (accumulator >= FIXED && steps < 8) {
-      sim.step(FIXED);
-      drainEvents();
-      accumulator -= FIXED;
-      steps++;
-      if (sim.outcome) {
-        accumulator = 0;
-        break;
+  if (state.mode === 'battle') {
+    if (!state.paused && !sim.outcome) {
+      accumulator += realDt * state.speed;
+      const FIXED = 1 / 60;
+      let steps = 0;
+      while (accumulator >= FIXED && steps < 10) {
+        sim.step(FIXED);
+        drainEvents();
+        accumulator -= FIXED;
+        steps++;
+        if (sim.outcome) {
+          accumulator = 0;
+          break;
+        }
       }
+      if (steps >= 10) accumulator = 0;
     }
-    if (steps >= 8) accumulator = 0;
-  }
 
-  pruneSelection();
-  fleetView.sync(sim, [], state.paused ? 0 : realDt, sim.time, state.selectedIds, state.inspectedId, state.hoverId);
-  swarm.sync(sim, sim.time);
-  effects.update(state.paused ? 0 : realDt, sim.time);
-  hud.update(sim, {
-    selectedIds: state.selectedIds,
-    inspectedId: state.inspectedId,
-    paused: state.paused,
-    speed: state.speed,
-  });
-
-  if (sim.outcome && !state.outcomeShown) {
-    state.outcomeShown = true;
-    hud.showOutcome(sim);
+    pruneSelection();
+    fleetView.sync(sim, [], state.paused ? 0 : realDt, sim.time, state.selectedIds, state.inspectedId, state.hoverId);
+    swarm.sync(sim, sim.time);
+    effects.update(state.paused ? 0 : realDt, sim.time);
+    showOutcomeIfNeeded();
+    hud.update(sim, {
+      selectedIds: state.selectedIds,
+      inspectedId: state.inspectedId,
+      paused: state.paused,
+      speed: state.speed,
+      system: systemById(state.systemId),
+    });
   }
 
   stage.render();

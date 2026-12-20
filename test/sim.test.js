@@ -2,22 +2,39 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Simulation, SHIP_CLASSES, MAX_SHIP_RADIUS, formatTime, wrapAngle } from '../src/sim.js';
 
-test('fleet setup: twelve ships per side with fixed classes and ids', () => {
+test('fleet setup: twenty-four ships per side, warp timers and 2/4/6 capital classes', () => {
   const sim = new Simulation(1234);
-  assert.equal(sim.ships.length, 24);
-  assert.equal(sim.aliveCount(0), 12);
-  assert.equal(sim.aliveCount(1), 12);
-  assert.deepEqual(sim.stats.initial, [12, 12]);
+  assert.equal(sim.ships.length, 48);
+  assert.equal(sim.aliveCount(0), 24);
+  assert.equal(sim.aliveCount(1), 24);
+  assert.deepEqual(sim.stats.initial, [24, 24]);
+  assert.deepEqual(sim.wavesSent, [0, 0]);
   for (const ship of sim.ships) {
     assert.ok(SHIP_CLASSES[ship.classKey]);
     assert.equal(ship.hp, ship.maxHp);
+    assert.ok(ship.warp > 0, 'initial fleet starts in warp');
+    assert.equal(ship.arrived, false);
     assert.ok(Math.hypot(ship.x, ship.z) <= MAX_SHIP_RADIUS);
   }
   for (const team of [0, 1]) {
-    assert.equal(sim.ships.filter((s) => s.team === team && s.classKey === 'sovereign').length, 2);
-    assert.equal(sim.ships.filter((s) => s.team === team && s.classKey === 'bulwark').length, 4);
-    assert.equal(sim.ships.filter((s) => s.team === team && s.classKey === 'lancer').length, 6);
+    assert.equal(sim.ships.filter((s) => s.team === team && s.classKey === 'sovereign').length, 4);
+    assert.equal(sim.ships.filter((s) => s.team === team && s.classKey === 'bulwark').length, 8);
+    assert.equal(sim.ships.filter((s) => s.team === team && s.classKey === 'lancer').length, 12);
   }
+  assert.equal(sim.events.filter((e) => e.type === 'warpStart').length, 48);
+});
+
+test('both fleets warp in before engaging; no ship fires while warping', () => {
+  const sim = new Simulation(1234);
+  for (let i = 0; i < 120; i++) {
+    sim.step(1 / 60);
+    assert.equal(sim.stats.shotsFired, 0, 'no weapons fire during the warp window');
+  }
+  assert.ok(sim.ships.some((s) => s.warp > 0), 'some ships are still warping at two seconds');
+  for (let i = 0; i < 150; i++) sim.step(1 / 60);
+  assert.ok(sim.ships.every((s) => s.warp === 0 && s.arrived), 'all ships have arrived by 4.5 seconds');
+  const arrivals = sim.events.filter((e) => e.type === 'warpArrive');
+  assert.equal(arrivals.length, 48);
 });
 
 test('simulation is deterministic for a seed and distinct across seeds', () => {
@@ -34,8 +51,9 @@ test('simulation is deterministic for a seed and distinct across seeds', () => {
   assert.notEqual(a.snapshot(), c.snapshot());
 });
 
-test('commands move selected ships and focus fire targets', () => {
+test('commands move selected ships and focus fire targets after arrival', () => {
   const sim = new Simulation(5);
+  for (let i = 0; i < 240; i++) sim.step(1 / 60);
   const lancer = sim.ships.find((s) => s.team === 0 && s.classKey === 'lancer');
   const before = Math.hypot(lancer.x - (-200), lancer.z - 0);
   assert.equal(sim.commandMove([lancer.id], -200, 0), true);
@@ -54,14 +72,24 @@ test('commands move selected ships and focus fire targets', () => {
   assert.equal(sim.commandMove([], 0, 0), false);
 });
 
-test('weapons produce events, damage, deaths and an outcome', () => {
-  const sim = new Simulation(74074);
+test('massive battle: reserve waves warp in and the war resolves', () => {
+  const sim = new Simulation(24301);
   let guard = 0;
-  while (!sim.outcome && guard < 60 * 360) {
+  let sawReinforcements = false;
+  while (!sim.outcome && guard < 60 * 540) {
     sim.step(1 / 60);
+    for (const evt of sim.events) {
+      if (evt.type === 'reinforce') sawReinforcements = true;
+    }
+    sim.events.length = 0;
     guard++;
   }
-  assert.ok(sim.outcome, 'battle should finish within six simulated minutes');
+  assert.ok(sim.outcome, 'battle should finish within nine simulated minutes');
+  assert.ok(sawReinforcements, 'reserve waves should warp in during a full battle');
+  assert.deepEqual(sim.wavesSent, [2, 2]);
+  assert.deepEqual(sim.stats.initial, [36, 36]);
+  assert.deepEqual(sim.stats.reinforcements, [12, 12]);
+  assert.equal(sim.ships.length, 72);
   assert.ok(['victory', 'defeat', 'draw'].includes(sim.outcome.result));
   assert.ok(sim.stats.shotsFired > 0);
   assert.ok(sim.stats.shotsHit > 0);

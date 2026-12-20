@@ -29,12 +29,17 @@ export class Hud {
     this.statKills = document.getElementById('statKills');
     this.statDamage = document.getElementById('statDamage');
     this.againBtn = document.getElementById('againBtn');
+    this.warMapBtn = document.getElementById('warMapBtn');
+    this.mapBtn = document.getElementById('mapBtn');
+    this.outcomeWar = document.getElementById('outcomeWar');
 
     this.pauseBtn.addEventListener('click', () => this.handlers.onPause());
     this.speedBtn.addEventListener('click', () => this.handlers.onSpeed());
     this.restartBtn.addEventListener('click', () => this.handlers.onRestart());
     this.allBtn.addEventListener('click', () => this.handlers.onSelectAll());
     this.againBtn.addEventListener('click', () => this.handlers.onRestart());
+    this.warMapBtn.addEventListener('click', () => this.handlers.onWarMap());
+    this.mapBtn.addEventListener('click', () => this.handlers.onWarMap());
     this._last = {};
     this.toastTimer = null;
   }
@@ -72,9 +77,14 @@ export class Hud {
     el.style.width = value;
   }
 
-  update(sim, { selectedIds, inspectedId, paused, speed }) {
+  update(sim, { selectedIds, inspectedId, paused, speed, system = null }) {
     this.setText(this.clock, 'clock', formatTime(sim.time));
-    this.setText(this.sectorTag, 'sector', `OPEN SPACE · RUN ${sim.seed}`);
+    const warping = sim.ships.some((s) => s.alive && s.warp > 0);
+    const initialWarping = sim.ships.some((s) => s.alive && s.warp > 0 && !s.reinforcement);
+    const sector = system
+      ? `${system.name} · ${initialWarping ? 'WARPING IN' : warping ? 'REINFORCEMENTS INBOUND' : 'FLEET ENGAGEMENT'}`
+      : `OPEN SPACE · RUN ${sim.seed}`;
+    this.setText(this.sectorTag, 'sector', sector);
 
     const totals = [0, 0, 0, 0];
     const counts = [0, 0];
@@ -131,7 +141,7 @@ export class Hud {
       this.selectionCard.innerHTML = `
         <div class="sel-empty">
           <strong>NO SHIPS SELECTED</strong>
-          <p>Left-click a friendly ship to inspect it and its orders. Shift-click to build a task group, then right-click open space to move or right-click an enemy to focus fire.</p>
+          <p>Left-click a friendly ship to inspect it and its orders. Shift-click to build a task group, then right-click open space to move or right-click an enemy to focus fire. Reserve waves warp in when the line thins.</p>
         </div>`;
       return;
     }
@@ -207,27 +217,49 @@ export class Hud {
       <div class="sel-weapon">${esc(cls.weapon)}</div>`;
   }
 
-  showOutcome(sim) {
+  showOutcome(sim, campaign = null) {
     const outcome = sim.outcome;
     if (!outcome) return;
     const victory = outcome.result === 'victory';
+    const draw = outcome.result === 'draw';
+    const summary = campaign?.summary;
     this.outcome.classList.remove('hidden');
     this.outcome.classList.toggle('defeat', !victory);
-    this.outcomeEyebrow.textContent = 'AFTER-ACTION REPORT';
-    this.outcomeTitle.textContent = victory ? 'FLEET VICTORY' : outcome.result === 'draw' ? 'MUTUAL ATTRITION' : 'FLEET LOST';
+    if (summary?.status === 'victory') this.outcomeEyebrow.textContent = 'THREE-SYSTEM WAR · THEATER SECURED';
+    else if (summary?.status === 'defeat') this.outcomeEyebrow.textContent = 'THREE-SYSTEM WAR · THEATER LOST';
+    else this.outcomeEyebrow.textContent = 'AFTER-ACTION REPORT';
+    this.outcomeTitle.textContent = victory ? 'FLEET VICTORY' : draw ? 'MUTUAL ATTRITION' : 'FLEET LOST';
+    const name = campaign?.systemName || 'This system';
     this.outcomeSub.textContent = victory
-      ? 'Crimson line broken. The sector is yours.'
-      : 'Aegis signal lost. Regroup and try a new approach.';
+      ? `Crimson line broken. ${name} is secured.`
+      : draw
+        ? `Both fleets broke off. Control of ${name} is unchanged.`
+        : `Aegis signal lost. ${name} falls to Crimson.`;
+    if (this.outcomeWar) {
+      if (campaign && summary) {
+        let second;
+        if (summary.status === 'victory') second = 'THEATER SECURED — AEGIS HOLDS ALL THREE SYSTEMS';
+        else if (summary.status === 'defeat') second = 'THEATER LOST — CRIMSON HOLDS ALL THREE SYSTEMS';
+        else if (campaign.nextFrontName) second = `NEXT FRONT: ${campaign.nextFrontName}`;
+        else second = '';
+        const verb = victory ? 'SECURED' : draw ? 'STALEMATE' : 'LOST';
+        this.outcomeWar.innerHTML = `<span class="ow-main"><b>${esc(name)}</b> ${verb} · AEGIS CONTROLS <b>${summary.aegis}/${summary.total}</b> SYSTEMS</span>${second ? `<span class="ow-sub">${esc(second)}</span>` : ''}`;
+        this.outcomeWar.style.display = '';
+      } else {
+        this.outcomeWar.style.display = 'none';
+      }
+    }
     this.statTime.textContent = formatTime(outcome.time);
     this.statLost.textContent = String(sim.stats.losses[0]);
     this.statKills.textContent = String(sim.stats.kills[0]);
     this.statDamage.textContent = Math.round(sim.stats.damage[0]).toLocaleString();
     this.dismissToast();
-    setTimeout(() => this.againBtn.focus({ preventScroll: true }), 80);
+    setTimeout(() => this.warMapBtn.focus({ preventScroll: true }), 80);
   }
 
   hideOutcome() {
     this.outcome.classList.add('hidden');
     this.againBtn.blur();
+    if (this.warMapBtn) this.warMapBtn.blur();
   }
 }

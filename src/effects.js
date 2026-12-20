@@ -37,6 +37,9 @@ export class Effects {
     this.flashes = [];
     this.waypoints = [];
     this.fireballs = [];
+    this.warpColumns = [];
+    this.warpSlots = [];
+    this.warpCapacity = 72;
     this.glowTexture = makeGlowTexture();
     this.initParticles();
     this.initRings();
@@ -45,6 +48,9 @@ export class Effects {
     this.initFlashes();
     this.initFireballs();
     this.initWaypoints();
+    this.initWarpColumns();
+    this.initWarpPortals();
+    this.initWarpRifts();
   }
 
   initParticles() {
@@ -217,6 +223,156 @@ export class Effects {
     slot.material.color.set(color).multiplyScalar(1.06);
     slot.material.opacity = peak;
     slot.sprite.visible = true;
+  }
+
+  initWarpPortals() {
+    this.warpDummy = new THREE.Object3D();
+    this.warpColor = new THREE.Color();
+    this.warpSlots = Array.from({ length: this.warpCapacity }, () => ({
+      active: false, x: 0, z: 0, team: 0, age: 0, duration: 1.6, burst: 0.34,
+    }));
+    const ringGeo = new THREE.RingGeometry(0.7, 1, 48);
+    const floorGeo = ringGeo.clone();
+    floorGeo.rotateX(-Math.PI / 2);
+    const beamGeo = new THREE.CylinderGeometry(0.25, 0.5, 1, 6, 1, true);
+    beamGeo.translate(0, 0.5, 0);
+    const mkMat = (opacity) => new THREE.MeshBasicMaterial({
+      color: '#ffffff',
+      transparent: true,
+      opacity,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      toneMapped: false,
+    });
+    const mkInstanced = (geo, mat, order) => {
+      const mesh = new THREE.InstancedMesh(geo, mat, this.warpCapacity);
+      mesh.frustumCulled = false;
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.renderOrder = order;
+      const zero = new THREE.Object3D();
+      zero.scale.setScalar(0.0001);
+      zero.updateMatrix();
+      for (let i = 0; i < this.warpCapacity; i++) {
+        mesh.setMatrixAt(i, zero.matrix);
+        mesh.setColorAt(i, this.warpColor.set('#000000'));
+      }
+      this.group.add(mesh);
+      return mesh;
+    };
+    this.warpRingVert = mkInstanced(ringGeo, mkMat(0.8), 16);
+    this.warpRingFloor = mkInstanced(floorGeo, mkMat(0.5), 15);
+    this.warpBeam = mkInstanced(beamGeo, mkMat(0.0001), 14);
+    this.warpBeam.visible = false;
+  }
+
+  initWarpRifts() {
+    this.warpRifts = [];
+    for (let team = 0; team < 2; team++) {
+      const group = new THREE.Group();
+      const color = TEAM_COLOR[team];
+      const outerMat = new THREE.MeshBasicMaterial({
+        color, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
+      });
+      const arcMatA = new THREE.MeshBasicMaterial({
+        color: new THREE.Color(color).lerp(new THREE.Color('#ffffff'), 0.25),
+        transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
+      });
+      const arcMatB = outerMat.clone();
+      const outer = new THREE.Mesh(new THREE.TorusGeometry(12, 0.48, 4, 44), outerMat);
+      outer.rotation.y = Math.PI / 2;
+      const arcA = new THREE.Mesh(new THREE.TorusGeometry(10.4, 0.62, 4, 28, Math.PI * 1.28), arcMatA);
+      arcA.rotation.y = Math.PI / 2;
+      const arcB = new THREE.Mesh(new THREE.TorusGeometry(8.2, 0.5, 4, 22, Math.PI * 1.05), arcMatB);
+      arcB.rotation.y = Math.PI / 2;
+      arcB.rotation.x = Math.PI;
+      const glowMat = new THREE.SpriteMaterial({
+        map: this.glowTexture, color, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
+      });
+      const glow = new THREE.Sprite(glowMat);
+      glow.scale.set(46, 46, 1);
+      const coreMat = new THREE.MeshBasicMaterial({
+        color: color, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
+      });
+      const core = new THREE.Mesh(new THREE.RingGeometry(2.4, 3.4, 24), coreMat);
+      core.rotation.y = Math.PI / 2;
+      group.add(glow, outer, arcA, arcB, core);
+      group.visible = false;
+      // World x = +/- 900, y ~ 120, z ~ -40; FX group is scaled by VISUAL_SCALE.
+      group.position.set((team === 0 ? -112.5 : 112.5), 15, -5);
+      this.group.add(group);
+      this.warpRifts.push({ team, group, outer, arcA, arcB, core, glow, outerMat, arcMatA, arcMatB, coreMat, glowMat, active: false, age: 0, duration: 4.2, fade: 0.8 });
+    }
+  }
+
+  openWarpRifts(duration = 4.2) {
+    for (const rift of this.warpRifts) {
+      rift.active = true;
+      rift.age = 0;
+      rift.duration = duration;
+      rift.group.visible = true;
+      rift.group.scale.setScalar(0.25);
+    }
+    this.warpRiftTime = 0;
+  }
+
+  initWarpColumns() {
+    const geo = new THREE.CylinderGeometry(0.24, 0.5, 5.8, 6, 1, true);
+    geo.translate(0, 2.9, 0);
+    for (let i = 0; i < 12; i++) {
+      const material = new THREE.MeshBasicMaterial({
+        color: '#ffffff',
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        toneMapped: false,
+      });
+      const mesh = new THREE.Mesh(geo, material);
+      mesh.visible = false;
+      mesh.renderOrder = 11;
+      this.group.add(mesh);
+      this.warpColumns.push({ mesh, material, active: false, life: 0, maxLife: 0.7, peak: 0.6 });
+    }
+  }
+
+  spawnWarpStart(local) {
+    const duration = Math.max(0.8, Math.min(2.2, local.warp || 1.6));
+    let slot = this.warpSlots.find((s) => !s.active);
+    if (!slot) slot = this.warpSlots.reduce((a, b) => (a.age > b.age ? a : b));
+    slot.active = true;
+    slot.x = local.x;
+    slot.z = local.z;
+    slot.team = local.team;
+    slot.age = 0;
+    slot.duration = duration;
+    const color = this.colorVec(TEAM_COLOR[local.team] || '#62e9ff');
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2 + this.rng() * 0.5;
+      const r = 3.2 + this.rng() * 2.4;
+      this.spawnParticle(
+        local.x + Math.cos(a) * r,
+        0.8 + this.rng() * 1.2,
+        local.z + Math.sin(a) * r,
+        -Math.cos(a) * (4 + this.rng() * 3),
+        0.4 + this.rng() * 2.6,
+        -Math.sin(a) * (4 + this.rng() * 3),
+        0.5 + this.rng() * 0.4,
+        color,
+        1.35
+      );
+    }
+  }
+
+  spawnWarpArrive(local) {
+    const color = TEAM_COLOR[local.team] || '#62e9ff';
+    const hot = this.colorVec(color).lerp(new THREE.Color('#ffffff'), 0.5);
+    for (let i = 0; i < 10; i++) {
+      const a = this.rng() * Math.PI * 2;
+      const speed = 2.4 + this.rng() * 4.2;
+      this.spawnParticle(local.x, 1.0 + this.rng() * 1.0, local.z, Math.cos(a) * speed, 1.5 + this.rng() * 3, Math.sin(a) * speed, 0.35 + this.rng() * 0.35, i % 3 === 0 ? hot : this.colorVec(color), 1.3);
+    }
   }
 
   initWaypoints() {
@@ -458,6 +614,8 @@ export class Effects {
     else if (evt.type === 'hit') this.spawnHit(local);
     else if (evt.type === 'death') this.spawnDeath(local);
     else if (evt.type === 'beam') this.spawnBeam(local);
+    else if (evt.type === 'warpStart') this.spawnWarpStart(local);
+    else if (evt.type === 'warpArrive') this.spawnWarpArrive(local);
     else if (evt.type === 'command') this.spawnOrderPulse(local.x, local.z, local.team ?? 0);
     else if (evt.type === 'focus') {
       this.spawnRing(local.x, local.z, { color: '#ffb079', startR: 0.8, endR: 7.4, life: 0.55, opacity: 0.8 });
@@ -495,6 +653,18 @@ export class Effects {
       w.active = false;
       w.group.visible = false;
       w.life = 0;
+    }
+    for (const c of this.warpColumns) {
+      c.active = false;
+      c.mesh.visible = false;
+      c.life = 0;
+      c.material.opacity = 0;
+    }
+    for (const w of this.warpSlots) w.active = false;
+    for (const rift of this.warpRifts) {
+      rift.active = false;
+      rift.age = 0;
+      if (rift.group) rift.group.visible = false;
     }
     this.posAttr.fill(0);
     this.colAttr.fill(0);
@@ -677,6 +847,127 @@ export class Effects {
       w.group.scale.set(pulse, 1, pulse);
       w.base.rotation.y = progress * 2.4;
       w.material.opacity = Math.pow(1 - progress, 1.25) * 0.95;
+    }
+
+    // Giant warp rifts anchoring both fleet arrival corridors.
+    for (const rift of this.warpRifts) {
+      if (!rift.active) continue;
+      rift.age += dt;
+      const open = Math.min(1, rift.age / 0.55);
+      const ease = 1 - Math.pow(1 - open, 3);
+      let alpha = Math.min(1, open * 2.2);
+      let scale = 0.25 + 0.75 * ease;
+      if (rift.age > rift.duration) {
+        const out = Math.min(1, (rift.age - rift.duration) / rift.fade);
+        alpha *= 1 - out;
+        scale *= 1 + out * 0.35;
+        if (out >= 1) {
+          rift.active = false;
+          rift.group.visible = false;
+          continue;
+        }
+      }
+      rift.group.scale.setScalar(scale);
+      rift.outerMat.opacity = 0.7 * alpha;
+      rift.arcMatA.opacity = 0.95 * alpha;
+      rift.arcMatB.opacity = 0.72 * alpha;
+      rift.coreMat.opacity = 0.8 * alpha;
+      rift.glowMat.opacity = 0.36 * alpha;
+      rift.arcA.rotation.x += dt * 0.9;
+      rift.arcB.rotation.x -= dt * 1.4;
+      rift.outer.rotation.x += dt * 0.12;
+      const pulse = 1 + Math.sin(rift.age * 6.4 + rift.team * 1.7) * 0.035;
+      rift.group.scale.setScalar(scale * pulse);
+    }
+
+    // Instanced fleet warp portals: collapsing vertical + floor gates and a tractor column.
+    {
+      const d = this.warpDummy;
+      let dirty = false;
+      for (let i = 0; i < this.warpCapacity; i++) {
+        const slot = this.warpSlots[i];
+        if (!slot.active) {
+          d.position.set(0, -9999, 0);
+          d.scale.setScalar(0.0001);
+          d.quaternion.identity();
+          d.updateMatrix();
+          this.warpRingVert.setMatrixAt(i, d.matrix);
+          this.warpRingFloor.setMatrixAt(i, d.matrix);
+          this.warpBeam.setMatrixAt(i, d.matrix);
+          this.warpRingVert.setColorAt(i, this.warpColor.set('#000000'));
+          this.warpRingFloor.setColorAt(i, this.warpColor.set('#000000'));
+          this.warpBeam.setColorAt(i, this.warpColor.set('#000000'));
+          continue;
+        }
+        slot.age += dt;
+        dirty = true;
+        const t = Math.min(1, slot.age / slot.duration);
+        let ringScale;
+        let height;
+        let bright;
+        let ringY = 1.95;
+        let beamWidth;
+        if (slot.age <= slot.duration) {
+          const k = Math.pow(1 - t, 1.5);
+          ringScale = 0.75 + 13.2 * k;
+          height = 0.35 + 0.95 * Math.min(1, t * 3.2);
+          bright = 0.5 + 0.5 * Math.min(1, t * 2.6);
+          beamWidth = 0.7 + 0.45 * k;
+        } else {
+          const b = Math.min(1, (slot.age - slot.duration) / slot.burst);
+          ringScale = 0.75 + b * 5.2;
+          ringY = 1.9 + b * 0.5;
+          height = Math.max(0, 1.25 * (1 - b));
+          bright = Math.max(0, (1 - b) * 1.1);
+          beamWidth = 0.8;
+          if (b >= 1) {
+            slot.active = false;
+          }
+        }
+        const base = this.warpColor.set(TEAM_COLOR[slot.team] || '#62e9ff');
+        d.quaternion.identity();
+        d.position.set(slot.x, ringY, slot.z);
+        d.scale.set(ringScale, ringScale, ringScale);
+        d.updateMatrix();
+        this.warpRingVert.setMatrixAt(i, d.matrix);
+        this.warpRingVert.setColorAt(i, this.warpColor.copy(base).multiplyScalar(bright * 1.12));
+        d.position.set(slot.x, 0.1, slot.z);
+        d.scale.set(ringScale * 1.05, 1, ringScale * 1.05);
+        d.updateMatrix();
+        this.warpRingFloor.setMatrixAt(i, d.matrix);
+        this.warpRingFloor.setColorAt(i, this.warpColor.copy(base).multiplyScalar(bright * 0.78));
+        d.position.set(slot.x, 0.12, slot.z);
+        d.scale.set(beamWidth, Math.max(0.001, height * 5.8), beamWidth);
+        d.updateMatrix();
+        this.warpBeam.setMatrixAt(i, d.matrix);
+        this.warpBeam.setColorAt(i, this.warpColor.copy(base).lerp(new THREE.Color('#ffffff'), 0.25).multiplyScalar(bright * 1.1));
+      }
+      if (dirty) {
+        this.warpRingVert.instanceMatrix.needsUpdate = true;
+        this.warpRingFloor.instanceMatrix.needsUpdate = true;
+        this.warpBeam.instanceMatrix.needsUpdate = true;
+        if (this.warpRingVert.instanceColor) this.warpRingVert.instanceColor.needsUpdate = true;
+        if (this.warpRingFloor.instanceColor) this.warpRingFloor.instanceColor.needsUpdate = true;
+        if (this.warpBeam.instanceColor) this.warpBeam.instanceColor.needsUpdate = true;
+      }
+    }
+
+    // Warp-in tractor columns (legacy pool kept idle).
+    for (const c of this.warpColumns) {
+      if (!c.active) continue;
+      c.life -= dt;
+      if (c.life <= 0) {
+        c.active = false;
+        c.mesh.visible = false;
+        c.material.opacity = 0;
+        continue;
+      }
+      const progress = 1 - c.life / c.maxLife;
+      const envelope = Math.min(1, progress * 8) * Math.pow(1 - progress, 1.4);
+      c.material.opacity = envelope * c.peak;
+      const width = 0.55 + Math.sin(progress * Math.PI) * 0.85;
+      c.mesh.scale.set(width, 0.65 + progress * 0.7, width);
+      c.mesh.rotation.y += dt * 1.8;
     }
   }
 }

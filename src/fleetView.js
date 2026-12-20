@@ -171,7 +171,7 @@ export class FleetView {
 
   reset() {
     for (const view of this.shipViews.values()) {
-      view.model.visible = true;
+      view.model.visible = false;
       view.bar.group.visible = false;
       view.marker.visible = false;
       view.dead = false;
@@ -348,22 +348,36 @@ export class FleetView {
         continue;
       }
       view.dead = false;
-      view.model.visible = true;
       const lx = ship.x * inv;
       const lz = ship.z * inv;
+      const warping = ship.warp > 0;
       view.spawn = Math.min(1, view.spawn + dt * 2.8);
       const spawnEase = 1 - Math.pow(1 - view.spawn, 3);
+      const baseScale = 0.98 + spawnEase * 0.16;
+      const warpProgress = warping ? 1 - ship.warp / ship.warpTotal : 1;
+      const appear = warping ? Math.max(0, (warpProgress - 0.45) / 0.55) : 1;
+      const warpEase = 1 - Math.pow(1 - appear, 2.2);
+      const warpScale = 0.2 + 0.8 * warpEase;
+      view.model.visible = !warping || appear > 0.02;
       const hover = 0.24 + view.lift + Math.sin(time * 0.55 + view.bobPhase) * 0.12;
       view.model.position.set(lx, hover, lz);
       view.model.rotation.y = ship.heading;
       const bank = THREE.MathUtils.clamp(-ship.angularVel * 0.22, -0.2, 0.2);
       view.model.rotation.z += (bank - view.model.rotation.z) * Math.min(1, 3.2 * dt);
       view.model.rotation.x = Math.cos(time * 0.5 + view.bobPhase) * 0.014;
-      view.model.scale.setScalar(0.98 + spawnEase * 0.16);
+      if (warping) {
+        view.model.scale.set(baseScale * warpScale, baseScale * warpScale, baseScale * warpScale * (1.85 - 0.85 * warpEase));
+      } else {
+        view.model.scale.setScalar(baseScale);
+      }
 
       const cls = SHIP_CLASSES[ship.classKey];
       const speedRatio = Math.hypot(ship.vx, ship.vz) / cls.speed;
       const userData = view.model.userData;
+      for (const plume of userData.plumes) {
+        plume.outer.visible = !warping;
+        plume.core.visible = !warping;
+      }
       for (const plume of userData.plumes) {
         const flicker = 0.5 + 0.5 * Math.sin(time * 27 + plume.phase);
         const shimmer = 0.5 + 0.5 * Math.sin(time * 12 + plume.phase * 1.7);
@@ -374,6 +388,11 @@ export class FleetView {
         plume.core.scale.set(corePulse, corePulse, stretch * 0.82);
       }
 
+      if (warping) {
+        view.marker.visible = false;
+        view.bar.group.visible = false;
+        continue;
+      }
       const target = ship.targetId ? sim.shipById(ship.targetId) : null;
       const targetAngle = target ? Math.atan2(target.x - ship.x, target.z - ship.z) : ship.heading;
       userData.turrets.forEach((turret, index) => {

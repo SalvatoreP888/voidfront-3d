@@ -4,13 +4,13 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <meta name="theme-color" content="#030912" />
-    <meta name="description" content="Voidfront 3D — a stylized low-poly open-space fleet battle." />
-    <title>VOIDFRONT 3D — Open-Space Fleet Battle</title>
+    <meta name="description" content="Voidfront 3D — a stylized low-poly three-system space war. Both fleets warp in; every battle decides who holds the frontier." />
+    <title>VOIDFRONT 3D — Three-System War</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2306101d'/%3E%3Cpath d='M32 8 54 50 32 40 10 50Z' fill='%2359e7ff'/%3E%3Cpath d='M32 20 43 42 32 37 21 42Z' fill='%2306101d'/%3E%3C/svg%3E" />
   </head>
-  <body>
+  <body data-mode="theater">
     <div id="app">
-      <canvas id="stage" aria-label="Voidfront 3D tactical fleet battle"></canvas>
+      <canvas id="stage" aria-label="Voidfront 3D three-system war map and fleet battle"></canvas>
       <div class="screen-vignette" aria-hidden="true"></div>
 
       <header class="topbar">
@@ -23,20 +23,21 @@
           </span>
           <div class="brand-text">
             <strong>VOIDFRONT <span>3D</span></strong>
-            <small>OPEN-SPACE FLEET BATTLE</small>
+            <small>THREE-SYSTEM WAR · OPEN SPACE</small>
           </div>
         </div>
 
         <div class="engagement" aria-live="polite">
           <span class="eyebrow">ENGAGEMENT CLOCK</span>
           <strong id="clock">00:00</strong>
-          <span class="sector" id="sectorTag">OPEN SPACE · RUN 24301</span>
+          <span class="sector" id="sectorTag">SOL · WARPING IN</span>
         </div>
 
         <nav class="actions" aria-label="Battle controls">
+          <button id="mapBtn" class="ghost-btn" type="button" title="Return to the three-system war map">WAR MAP</button>
           <button id="speedBtn" class="ghost-btn" type="button" title="Toggle simulation speed">SPEED <span>1×</span></button>
           <button id="pauseBtn" class="ghost-btn" type="button" title="Pause or resume (Space)">PAUSE</button>
-          <button id="restartBtn" class="ghost-btn accent" type="button" title="Restart skirmish">RESTART</button>
+          <button id="restartBtn" class="ghost-btn accent" type="button" title="Restart this battle">RESTART</button>
         </nav>
       </header>
 
@@ -47,7 +48,7 @@
             <span class="eyebrow">TASK FORCE</span>
             <strong>AEGIS</strong>
           </div>
-          <span class="fleet-count" id="playerCount">8 / 8</span>
+          <span class="fleet-count" id="playerCount">24 / 24</span>
         </div>
         <div class="meter"><i id="playerBar"></i></div>
         <div class="fleet-sub"><span>HULL INTEGRITY</span><span id="playerHull">100%</span></div>
@@ -55,7 +56,7 @@
 
       <section class="fleet-card fleet-enemy" aria-label="Crimson fleet status">
         <div class="fleet-head">
-          <span class="fleet-count" id="enemyCount">8 / 8</span>
+          <span class="fleet-count" id="enemyCount">24 / 24</span>
           <div class="right">
             <span class="eyebrow">HOSTILE FLEET</span>
             <strong>CRIMSON</strong>
@@ -79,22 +80,44 @@
           <span><kbd>DRAG</kbd> ORBIT</span>
           <span><kbd>WHEEL</kbd> ZOOM</span>
         </div>
-        <button id="allBtn" class="ghost-btn compact" type="button" title="Select all ships (E)">SELECT ALL <span>8</span></button>
-        <div class="seed">DEEP SPACE</div>
+        <button id="allBtn" class="ghost-btn compact" type="button" title="Select all ships (E)">SELECT ALL <span>24</span></button>
+        <div class="seed">THREE-SYSTEM WAR</div>
       </footer>
+
+      <section id="warMap" class="war-map" aria-label="Three-system theater of war">
+        <header class="war-head">
+          <span class="eyebrow" id="warEyebrow">THREE-SYSTEM THEATER · AEGIS vs CRIMSON</span>
+          <h1 id="warTitle">THE WAR FOR THE FRONTIER</h1>
+          <p id="warSub">Both fleets warp in. Pick a system and deploy.</p>
+          <div class="war-tally" id="warTally"></div>
+        </header>
+        <div class="system-grid" id="systemGrid"></div>
+        <footer class="war-foot">
+          <div class="war-lane">
+            <span class="eyebrow">WARP CORRIDOR</span>
+            <strong>SOL <i>↔</i> ALPHA CENTAURI <i>↔</i> NIDUS EXPANSE</strong>
+          </div>
+          <div class="war-score" id="warScore"></div>
+          <button id="warResetBtn" class="ghost-btn" type="button">RESET WAR</button>
+        </footer>
+      </section>
 
       <section id="outcome" class="outcome hidden" role="dialog" aria-modal="true" aria-labelledby="outcomeTitle">
         <div class="outcome-card">
           <span class="eyebrow" id="outcomeEyebrow">ENGAGEMENT COMPLETE</span>
           <h1 id="outcomeTitle">FLEET VICTORY</h1>
           <p id="outcomeSub">Crimson line broken.</p>
+          <div class="outcome-war" id="outcomeWar"></div>
           <div class="outcome-stats">
             <div><span>DURATION</span><strong id="statTime">00:00</strong></div>
             <div><span>SHIPS LOST</span><strong id="statLost">0</strong></div>
             <div><span>HOSTILES DOWN</span><strong id="statKills">0</strong></div>
             <div><span>DAMAGE DEALT</span><strong id="statDamage">0</strong></div>
           </div>
-          <button id="againBtn" class="primary-btn" type="button">ENGAGE AGAIN</button>
+          <div class="outcome-actions">
+            <button id="warMapBtn" class="primary-btn" type="button">RETURN TO WAR MAP</button>
+            <button id="againBtn" class="ghost-btn outcome-secondary" type="button">REPLAY BATTLE</button>
+          </div>
         </div>
       </section>
     </div>
