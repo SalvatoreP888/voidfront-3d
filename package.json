@@ -1,0 +1,22 @@
+{
+  "name": "voidfront-3d",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Voidfront 3D — a stylized low-poly tabletop fleet skirmish built from scratch with Three.js.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node --test",
+    "verify": "node scripts/verify.mjs"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "puppeteer-core": "^25.12.0",
+    "vite": "^8.4.4"
+  }
+}

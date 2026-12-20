@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="theme-color" content="#030912" />
+    <meta name="description" content="Voidfront 3D — a stylized low-poly tabletop fleet skirmish." />
+    <title>VOIDFRONT 3D — Tabletop Fleet Skirmish</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2306101d'/%3E%3Cpath d='M32 8 54 50 32 40 10 50Z' fill='%2359e7ff'/%3E%3Cpath d='M32 20 43 42 32 37 21 42Z' fill='%2306101d'/%3E%3C/svg%3E" />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="stage" aria-label="Voidfront 3D tactical fleet battle"></canvas>
+      <div class="screen-vignette" aria-hidden="true"></div>
+
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 64 64" width="34" height="34">
+              <path d="M32 4 58 54 32 42 6 54Z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/>
+              <path d="M32 17 45 45 32 39 19 45Z" fill="currentColor" opacity=".7"/>
+            </svg>
+          </span>
+          <div class="brand-text">
+            <strong>VOIDFRONT <span>3D</span></strong>
+            <small>TABLETOP FLEET SKIRMISH</small>
+          </div>
+        </div>
+
+        <div class="engagement" aria-live="polite">
+          <span class="eyebrow">ENGAGEMENT CLOCK</span>
+          <strong id="clock">00:00</strong>
+          <span class="sector" id="sectorTag">SECTOR 07 · RUN 24301</span>
+        </div>
+
+        <nav class="actions" aria-label="Battle controls">
+          <button id="speedBtn" class="ghost-btn" type="button" title="Toggle simulation speed">SPEED <span>1×</span></button>
+          <button id="pauseBtn" class="ghost-btn" type="button" title="Pause or resume (Space)">PAUSE</button>
+          <button id="restartBtn" class="ghost-btn accent" type="button" title="Restart skirmish">RESTART</button>
+        </nav>
+      </header>
+
+      <section class="fleet-card fleet-player" aria-label="Aegis fleet status">
+        <div class="fleet-head">
+          <span class="fleet-dot"></span>
+          <div>
+            <span class="eyebrow">TASK FORCE</span>
+            <strong>AEGIS</strong>
+          </div>
+          <span class="fleet-count" id="playerCount">8 / 8</span>
+        </div>
+        <div class="meter"><i id="playerBar"></i></div>
+        <div class="fleet-sub"><span>HULL INTEGRITY</span><span id="playerHull">100%</span></div>
+      </section>
+
+      <section class="fleet-card fleet-enemy" aria-label="Crimson fleet status">
+        <div class="fleet-head">
+          <span class="fleet-count" id="enemyCount">8 / 8</span>
+          <div class="right">
+            <span class="eyebrow">HOSTILE FLEET</span>
+            <strong>CRIMSON</strong>
+          </div>
+          <span class="fleet-dot"></span>
+        </div>
+        <div class="meter"><i id="enemyBar"></i></div>
+        <div class="fleet-sub"><span>HULL INTEGRITY</span><span id="enemyHull">100%</span></div>
+      </section>
+
+      <aside id="selectionCard" class="selection-card" aria-live="polite"></aside>
+
+      <div id="toast" class="toast gone" role="status" aria-live="polite"></div>
+
+      <footer class="footbar">
+        <div class="hint-group">
+          <span><kbd>LMB</kbd> SELECT</span>
+          <span><kbd>SHIFT</kbd> ADD</span>
+          <span><kbd>RMB</kbd> MOVE / ATTACK</span>
+          <span><kbd>WASD</kbd> PAN</span>
+          <span><kbd>WHEEL</kbd> ZOOM</span>
+        </div>
+        <button id="allBtn" class="ghost-btn compact" type="button" title="Select all ships (E)">SELECT ALL <span>8</span></button>
+        <div class="seed">RUN <span id="seedTag">24301</span></div>
+      </footer>
+
+      <section id="outcome" class="outcome hidden" role="dialog" aria-modal="true" aria-labelledby="outcomeTitle">
+        <div class="outcome-card">
+          <span class="eyebrow" id="outcomeEyebrow">ENGAGEMENT COMPLETE</span>
+          <h1 id="outcomeTitle">FLEET VICTORY</h1>
+          <p id="outcomeSub">Crimson line broken.</p>
+          <div class="outcome-stats">
+            <div><span>DURATION</span><strong id="statTime">00:00</strong></div>
+            <div><span>SHIPS LOST</span><strong id="statLost">0</strong></div>
+            <div><span>HOSTILES DOWN</span><strong id="statKills">0</strong></div>
+            <div><span>DAMAGE DEALT</span><strong id="statDamage">0</strong></div>
+          </div>
+          <button id="againBtn" class="primary-btn" type="button">ENGAGE AGAIN</button>
+        </div>
+      </section>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
