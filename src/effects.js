@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { teamMaterials } from './models.js';
-import { TEAM_COLOR, VISUAL_SCALE, mulberry32 } from './sim.js';
+import { TEAM_COLOR, VISUAL_SCALE, WARP_GATE_X, mulberry32 } from './sim.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
@@ -274,27 +274,27 @@ export class Effects {
         transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
       });
       const arcMatB = outerMat.clone();
-      const outer = new THREE.Mesh(new THREE.TorusGeometry(15, 0.55, 4, 48), outerMat);
+      const outer = new THREE.Mesh(new THREE.TorusGeometry(21, 0.7, 4, 56), outerMat);
       outer.rotation.y = Math.PI / 2;
-      const arcA = new THREE.Mesh(new THREE.TorusGeometry(13.0, 0.7, 4, 32, Math.PI * 1.28), arcMatA);
+      const arcA = new THREE.Mesh(new THREE.TorusGeometry(18.2, 0.85, 4, 36, Math.PI * 1.28), arcMatA);
       arcA.rotation.y = Math.PI / 2;
-      const arcB = new THREE.Mesh(new THREE.TorusGeometry(10.6, 0.56, 4, 26, Math.PI * 1.05), arcMatB);
+      const arcB = new THREE.Mesh(new THREE.TorusGeometry(14.8, 0.68, 4, 30, Math.PI * 1.05), arcMatB);
       arcB.rotation.y = Math.PI / 2;
       arcB.rotation.x = Math.PI;
       const glowMat = new THREE.SpriteMaterial({
         map: this.glowTexture, color, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
       });
       const glow = new THREE.Sprite(glowMat);
-      glow.scale.set(29, 29, 1);
+      glow.scale.set(40, 40, 1);
       const coreMat = new THREE.MeshBasicMaterial({
         color: color, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
       });
-      const core = new THREE.Mesh(new THREE.RingGeometry(3.2, 4.4, 24), coreMat);
+      const core = new THREE.Mesh(new THREE.RingGeometry(4.4, 5.8, 28), coreMat);
       core.rotation.y = Math.PI / 2;
       group.add(glow, outer, arcA, arcB, core);
       group.visible = false;
-      // World x = +/- 900, y ~ 120, z ~ -40; FX group is scaled by VISUAL_SCALE.
-      group.position.set((team === 0 ? -73.57 : 73.57), 7.5, -1.43);
+      // Flank gates sit far from the formations at world x = +/- WARP_GATE_X.
+      group.position.set((team === 0 ? -1 : 1) * (WARP_GATE_X / VISUAL_SCALE), 7.5, -1.43);
       this.group.add(group);
       this.warpRifts.push({ team, group, outer, arcA, arcB, core, glow, outerMat, arcMatA, arcMatB, coreMat, glowMat, active: false, persistent: true, boost: 0, age: 0, duration: 4.2, fade: 0.8 });
     }

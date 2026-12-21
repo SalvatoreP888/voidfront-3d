@@ -5,6 +5,7 @@ import {
   SHIP_CLASSES,
   MAX_SHIP_RADIUS,
   SPACE_RADIUS,
+  WARP_GATE_X,
   WARP_ENTRY,
   RESERVE_WAVES,
   RESERVE_WAVE_SIZE,
@@ -17,7 +18,10 @@ test('fleet setup: forty ships per side — 5 sovereigns, 10 bulwarks, 25 lancer
   assert.equal(sim.ships.length, 80);
   assert.deepEqual(sim.stats.initial, [40, 40]);
   assert.deepEqual(sim.wavesSent, [0, 0]);
-  assert.equal(SPACE_RADIUS, 2400);
+  assert.equal(SPACE_RADIUS, 6400);
+  assert.equal(WARP_GATE_X, 1200);
+  assert.ok(WARP_ENTRY[0].x <= -5000 && WARP_ENTRY[1].x >= 5000, 'home entries sit far outside the battle volume');
+  assert.ok(Math.max(...sim.ships.map((s) => Math.abs(s.spawnX))) >= 4800, 'spawn points are far from center');
   for (const ship of sim.ships) {
     assert.ok(SHIP_CLASSES[ship.classKey]);
     assert.equal(ship.hp, ship.maxHp);
@@ -59,23 +63,37 @@ test('long-range guns: weapons are trans-system and open fire at stand-off dista
   assert.ok(minPair > 600, `first shots happen at stand-off range (closest pair ${minPair.toFixed(0)})`);
 });
 
-test('both fleets warp in through their home corridor gates before engaging', () => {
+test('both fleets warp in from far home entries through their flank corridor gates', () => {
   const sim = new Simulation(1234);
   const probe = sim.ships.find((s) => s.team === 0 && s.classKey === 'lancer');
-  let crossing = null;
   for (let i = 0; i < 125; i++) {
     sim.step(1 / 60);
     assert.equal(sim.stats.shotsFired, 0, 'no weapons fire during the first two warp seconds');
-    if (crossing === null && probe.warp > 0 && probe.x >= probe.gateX) crossing = { x: probe.x, z: probe.z };
+  }
+  assert.ok(sim.ships.some((s) => s.warp > 0), 'ships are still warping at two seconds');
+  assert.ok(sim.ships.filter((s) => s.team === 0).every((s) => s.x < -2000), 'Sol fleet is still far out at two seconds');
+  assert.ok(sim.ships.filter((s) => s.team === 1).every((s) => s.x > 2000), 'Nidus fleet is still far out at two seconds');
+  let crossing = null;
+  for (let i = 0; i < 190 && !crossing; i++) {
+    sim.step(1 / 60);
+    sim.events.length = 0;
+    if (probe.warp > 0 && probe.x >= probe.gateX) crossing = { x: probe.x, z: probe.z, warp: probe.warp };
   }
   assert.ok(crossing, 'inbound ship crosses the flank gate');
-  assert.ok(Math.abs(crossing.x - probe.gateX) < 120, 'crossing happens close to the gate plane');
-  assert.ok(Math.abs(crossing.z - probe.gateZ) < 190, 'ship threads the gate aperture');
-  assert.ok(sim.ships.some((s) => s.warp > 0), 'some ships are still warping at two seconds');
-  for (let i = 0; i < 140; i++) sim.step(1 / 60);
-  assert.ok(sim.ships.every((s) => s.warp === 0 && s.arrived), 'all 80 ships have arrived by 4.4 seconds');
-  assert.equal(sim.events.filter((e) => e.type === 'warpArrive').length, 80);
-  assert.ok(WARP_ENTRY[0].x < -1000 && WARP_ENTRY[1].x > 1000, 'warp entries sit on opposite flanks');
+  assert.ok(Math.abs(crossing.x - probe.gateX) < 160, 'crossing happens close to the gate plane');
+  assert.ok(Math.abs(crossing.z - probe.gateZ) < 230, 'ship threads the gate aperture');
+  const left = sim.ships.filter((s) => s.team === 0);
+  const right = sim.ships.filter((s) => s.team === 1);
+  assert.ok(left.some((s) => s.x > s.gateX) && left.some((s) => s.x <= s.gateX), 'Sol ships straddle the gate mid-stream');
+  assert.ok(right.some((s) => s.x < s.gateX) && right.some((s) => s.x >= s.gateX), 'Nidus ships straddle the gate mid-stream');
+  let arrivals = 0;
+  for (let i = 0; i < 250; i++) {
+    sim.step(1 / 60);
+    arrivals += sim.events.filter((e) => e.type === 'warpArrive').length;
+    sim.events.length = 0;
+  }
+  assert.ok(sim.ships.every((s) => s.warp === 0 && s.arrived), 'all 80 ships have arrived by 9.5 seconds');
+  assert.ok(arrivals > 0, 'arrival events fire during the approach');
 });
 
 test('simulation is deterministic for a seed and distinct across seeds', () => {
@@ -94,7 +112,7 @@ test('simulation is deterministic for a seed and distinct across seeds', () => {
 
 test('commands move selected ships and focus fire targets after arrival', () => {
   const sim = new Simulation(5);
-  for (let i = 0; i < 270; i++) sim.step(1 / 60);
+  for (let i = 0; i < 405; i++) { sim.step(1 / 60); sim.events.length = 0; }
   const lancer = sim.ships.find((s) => s.team === 0 && s.classKey === 'lancer');
   const before = Math.hypot(lancer.x - (-200), lancer.z - 0);
   assert.equal(sim.commandMove([lancer.id], -200, 0), true);

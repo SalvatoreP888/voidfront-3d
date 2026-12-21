@@ -1,14 +1,16 @@
 # Voidfront 3D
 
-A stylized low-poly **three-system space war**, rebuilt from scratch with **Three.js**. **Sol** and the **Nidus Expanse** are the two homeworlds; **Alpha Centauri** is the constant battlefield. Armadas from both home systems warp in through their own flank gates, trade long-range fire across open space, and keep feeding reserve convoys in until a line breaks. Every engagement shifts the Alpha front on a tug-of-war meter that never ends.
+A stylized low-poly **three-system space war**, rebuilt from scratch with **Three.js**. **Sol** and the **Nidus Expanse** are the two homeworlds; **Alpha Centauri** is the constant battlefield — a full solar system with a binary sun, orbiting worlds, a ringed ice giant, asteroid belts and a giant purple gas giant. Armadas spawn far outside the system at ±5,200 units, stream through flank gates at ±1,200, trade long-range fire across open space, and keep feeding reserve convoys in until a line breaks. Every engagement shifts the Alpha front on a tug-of-war meter that never ends.
 
 **Play online:** https://salvatorep888.github.io/voidfront-3d/
 
 ![The constant battlefield war map](docs/war-map.png)
 
-![Armadas warping in from Sol and Nidus](docs/warp-in.png)
+![Alpha Centauri establishing shot — armadas spawning far outside the huge system](docs/system.png)
 
-![Massive long-range battle at Alpha Centauri](docs/battle.png)
+![Armadas warping in from far outside the Alpha Centauri system](docs/warp-in.png)
+
+![Massive long-range battle across the Alpha Centauri system](docs/battle.png)
 
 ## The Constant Battlefield
 
@@ -30,11 +32,12 @@ There is only one place to fight: **Alpha Centauri**. Sol and Nidus are homeworl
 
 ## The Battle System
 
-- **Warp-in from both home systems:** each deployment opens with the Sol armada emerging from the left flank gate and the Crimson armada emerging from the right. Every ship follows a curved warp corridor from off-screen → flank rift aperture → its formation slot, stretched into a warp streak, then settling in. The two rifts are permanent for the whole battle, pulsing whenever a fresh convoy arrives.
+- **Huge battlefield, far spawns:** the battle volume is **6,400 world units in radius** (12,800 across, nearly 3× the previous arena). Each home fleet spawns at **±5,200** — far outside the visible system — and follows a long curved warp corridor through its flank gate at **±1,200** before fanning into formation. The opening camera starts on a wide establishing shot of the whole Alpha Centauri system, then pushes in over 3.8 s to the battle framing.
+- **Warp-in from both home systems:** the Sol armada enters from the left and Crimson from the right. Warp runs take **4.2–5.8 s** (lancers first, then Bulwarks, Sovereigns last), stretched into warp streaks as ships thread the gate aperture and fan out. The two rifts stay open for the whole battle, pulse when convoys arrive, and reserve convoys make the same long run from ±5,000.
 - **Opening armada — 40 capitals per side:** 5 **Sovereigns**, 10 **Bulwarks** and 25 **Lancers**, plus a 160-craft decorative strike-craft screen per fleet. Warping ships cannot move, fire or be targeted; lancers arrive first, capitals last.
 - **Five reserve convoys per side:** whenever a fleet thins to 33 / 26 / 19 / 12 / 6 living ships, an 8-ship convoy (1 Sovereign, 2 Bulwarks, 5 Lancers) warps in from that side's home corridor. A maximum battle fields **80 capitals and 160 escorts per side — 160 capitals and 320 escorts on screen**.
 - **Long-range gunnery:** Lancer range 1,000, Bulwark 1,400, Sovereign 1,900 world units. Front lines open fire while 700+ units apart, and the fleets fight from stand-off distance across a wide central kill zone rather than closing to a brawl.
-- **Slow, weighty pace:** first lancers arrive around 2.1 s and start firing around 2.9 s; capitals and cruisers are still warping in while the first shots cross. A full uncommanded engagement runs roughly **6–8 minutes** at 1×. Speed 2× is available.
+- **Slow, weighty pace:** the first lancers arrive around 4.2 s and open fire around 5.0 s while the heavy ships are still finishing their warp run. A full uncommanded engagement runs roughly **6–8 minutes** at 1× (seed `24301`: Aegis victory at 06:08). Speed 2× is available.
 
 ### Roster
 
@@ -48,7 +51,7 @@ Initial fleet: **33,500 capital hull per side**; each reserve convoy adds **6,70
 
 ### Battle backdrop
 
-Alpha Centauri is a cold violet system with a swollen faceted ringed giant in the upper-right sky, a tilted ring, atmosphere halo, moon, star shell, nebula washes, drifting asteroids, dust and binary sun glints. The giant sits out of the firing corridor so both fleets stay readable against deep space.
+Alpha Centauri is rendered as a huge, populated solar system behind the fleet lane: a binary pair of faceted suns (golden primary, blue-white companion) each wrapped in a wide corona; a teal ice giant with a thin tilted ring; a warm rocky inner world; a huge ringed violet gas giant in the upper-right sky; muted elliptical orbital lanes sweeping around the stellar barycentre; a 210-rock instanced asteroid belt plus 130 far-field drifting rocks; a 4,200-star shell, layered nebula washes and 620 dust motes. The central firing lane and both flank gates are kept clear of clutter so the ships and fire remain readable. The giant sits out of the firing corridor so both fleets stay readable against deep space.
 
 ![Opening formation](docs/opening.png)
 
@@ -84,10 +87,10 @@ Alpha Centauri is a cold violet system with a swollen faceted ringed giant in th
 
 Pure deterministic fixed-step logic (1/60 s) with no DOM, Three.js, or wall-clock dependencies.
 
-- Constants: `VISUAL_SCALE = 14`, `SPACE_RADIUS = 2400`, `MAX_SHIP_RADIUS = 2050`, `WARP_ENTRY = ±1280`, `REINFORCE_ENTRY = ±1580`.
+- Constants: `VISUAL_SCALE = 14`, `SPACE_RADIUS = 6400`, `MAX_SHIP_RADIUS = 5800`, `WARP_GATE_X = 1200`, `WARP_ENTRY = ±5200`, `REINFORCE_ENTRY = ±5000`.
 - **Roster:** 40 ships per side — 5 Sovereigns, 10 Bulwarks, 25 Lancers — with 40 unique names each. Physical radii 105 / 58 / 46.
-- **Warp:** each ship stores `spawnX/Z`, `gateX/Z`, `formationX/Z`, `warp` and `warpTotal`. While `warp > 0` it follows a quadratic Bézier through its flank gate (world x = ±1030) and stays frozen for movement, targeting, separation and fire. Arrival emits `warpArrive`; escorts only appear around arrived anchors.
-- **Reserve convoys:** thresholds `[33, 26, 19, 12, 6]`, five waves of eight (`1 Sovereign + 2 Bulwarks + 5 Lancers`) spawned from off-screen behind the fleet and flown through the same gate. Ids keep incrementing; `stats.initial` / `stats.reinforcements` track totals (40 → 80 per side).
+- **Warp:** each ship stores `spawnX/Z`, `gateX/Z`, `formationX/Z`, `warp` and `warpTotal`. Base warp times are 5.4 s (Sovereign) / 4.8 s (Bulwark) / 4.2 s (Lancer), plus slot stagger and +0.9 s for reserve ships. While `warp > 0` it follows a quadratic Bézier from its far home entry (±5,200) through its flank gate (world x = ±1,200) into formation and stays frozen for movement, targeting, separation and fire. Arrival emits `warpArrive`; escorts only appear around arrived anchors.
+- **Reserve convoys:** thresholds `[33, 26, 19, 12, 6]`, five waves of eight (`1 Sovereign + 2 Bulwarks + 5 Lancers`) spawned far out at ±5,000 and flown through the same gate. Ids keep incrementing; `stats.initial` / `stats.reinforcements` track totals (40 → 80 per side).
 - **Combat:** nearest-enemy acquisition, stand-off positioning at `0.8 × range`, strafing, separation, lead-predicted projectiles, instant Spinal Lance beams, focus fire, damage/kill bookkeeping, point-blank fallback and outcome resolution.
 
 ### War state (`src/war.js`, `src/warUi.js`)
@@ -99,12 +102,12 @@ Pure three-system state: `SYSTEMS`, `LANES`, `OWNERS`, `createWarState`, `normal
 WebGL2 renderer with ACES tone mapping and restrained bloom (strength 0.2, radius 0.4, threshold 0.86), no shadow maps.
 
 - **Theater:** orbitable 3D orrery across Sol → Alpha → Nidus; faceted suns (Alpha binary), four planets per system, 16 orbiting stronghold ring-stations (6/3/7), eight clashing Alpha pickets vs four elsewhere, four gate pylons, inward-pointing convoy arrows on both warp corridors, split Cyan/Crimson Alpha war arcs, six roving flak flashes and live label textures (`SYSTEM 01 · AEGIS HOMEWORLD`, `SYSTEM 02 · CONSTANT BATTLEFIELD`, `SYSTEM 03 · CRIMSON HOMEWORLD`). Camera `(0, 760, 1350)` → `(0, 0, -20)`, view offset 75/900.
-- **Battle:** camera home `(0, 1180, 1530)` → origin, intro fly-in from `(0, 2100, 2700)` over 2.35 s, view offset 0/900. Deep-space backdrop: faceted gas giant at `(1450, -700, -2550)`, radius 950, three bands of baked terminator lighting, thin tilted rings, halo, moon, 3,200-star shell, layered nebula sprites, 520 dust points, 170 far asteroids and binary sun glints.
+- **Battle:** camera home `(0, 1700, 2220)` → origin, view offset 0/900; intro fly-in from `(0, 4900, 6350)` over 3.8 s with smoothstep easing (wide system establishing shot → battle framing). Both flank gates at ±1,200 sit fully inside the frame. Deep-space solar system: binary faceted star cores at `(-1800,-900,-4200)` / `(-1100,-600,-4400)` with corona sprites; ringed teal ice giant at `(1200,-1900,-5600)`; rocky inner world; outer moon; ringed violet gas giant (radius 1,650) at `(3700,-1100,-6000)` with a 4,850-unit halo; three muted orbital lanes and a 210-rock instanced belt around the barycentre; 4,200-star shell; four large nebula washes; 620 dust motes; 130 far asteroids.
 
 ### Instanced fleet, FX and escorts
 
 - **`src/fleetView.js`** bakes one merged model per class/team into instanced role meshes (`hull`, `plate`, `dark`, `accent`, `glow`) plus instanced engine plumes and cores: capacities 12 / 24 / 56 per team. Class model scale ×1.24 / ×1.48 / ×1.98 (Lancer / Bulwark / Sovereign). Also instanced: selection markers (160), target reticle, billboard health bars (240, culled when the ship leaves the viewport). Projectiles are four instanced buckets (`team × pulse/plasma`) of 420 spindle bolts + additive glow billboards, with per-shot length/thickness/altitude variation. Ships have depth-sorted altitude lift, banking and warp-stretch trails.
-- **`src/effects.js`** — pooled particles (1,900), rings (44), beams (12), debris (64), flashes (30) and fireballs (36, clustered additive chunks per kill); persistent instanced arrival portals (72 slots); two permanent animated flank rifts with rotating arcs at world ±1030, height 105; waypoints; layered shockwaves. Effects live in a group scaled by `VISUAL_SCALE`.
+- **`src/effects.js`** — pooled particles (1,900), rings (44), beams (12), debris (64), flashes (30) and fireballs (36, clustered additive chunks per kill); persistent instanced arrival portals (72 slots); two permanent animated flank rifts with rotating arcs at world ±1200, height 105 (294-unit aperture); waypoints; layered shockwaves. Effects live in a group scaled by `VISUAL_SCALE`.
 - **`src/swarm.js`** — 160 visual-only instanced escorts per side orbiting their arrived anchors; two draw calls total, never simulated or targetable.
 
 ### Main (`src/main.js`)
@@ -144,8 +147,8 @@ npm run verify     # built bundle + headless Chrome end-to-end QA (needs Chrome)
 `npm run verify` serves `dist/`, launches headless Chrome, and checks:
 
 - **Theater:** three cards (SOL / ALPHA CENTAURI / NIDUS EXPANSE), badges Aegis Homeworld / Perpetual War / Crimson Homeworld, one deploy button (`WARP INTO ALPHA CENTAURI`), 6/3/7 strongholds, inward convoy copy, momentum meter, 3D systems with Alpha battle arcs/flashes and inward corridors, WebGL2, instanced pools, zero console errors.
-- **Warp-in:** deploys into Alpha, verifies all 80 ships are mid-warp at 1.5 s and straddle their flank gates (ships on both sides of ±1030), both persistent rifts open, zero shots fired, 40/40 counters, warp copy and 60+ instanced meshes.
-- **Arrival:** advances to 4.4 s, checks all ships arrived, 40v40, `FLEET ENGAGEMENT`, first salvos already in flight at long range, 6 fleet buckets + 4 projectile buckets + 2 swarm meshes, and live frame-loop progress.
+- **Warp-in:** deploys into Alpha, pauses the loop for deterministic frames, verifies all 80 ships are mid-warp and still far out at 1.5 s, both persistent rifts open, zero shots fired, 40/40 counters, warp copy, far home entries and 60+ instanced meshes. Advances to 3.55 s and checks both armadas straddle their flank gates (ships on both sides of ±1,200) mid-stream.
+- **Arrival:** advances to 6.4 s, checks all ships arrived, 40v40, `FLEET ENGAGEMENT`, first salvos already in flight at long range, 6 fleet buckets + 4 projectile buckets + 2 swarm meshes, and live frame-loop progress (unpaused briefly for 850 ms).
 - **Controls:** real mouse select Sovereign, Shift-click Bulwark task group, right-click focus fire, Select All 40 + right-click move order.
 - **Combat:** advances to a live explosion frame with fireballs, debris, rings and particles; captures `battle`.
 - **Reserve convoys:** waits for a convoy, verifies wave size 8, initial 48, 8 ships warping, rifts open and `REINFORCEMENTS` toast naming Sol/Nidus.

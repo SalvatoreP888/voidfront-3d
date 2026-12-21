@@ -150,8 +150,8 @@ try {
   // ---------- 2. Deploy into Alpha Centauri: both armadas stream through flank gates ----------
   await page.click('[data-deploy="alpha"]');
   await page.waitForFunction(() => document.body.dataset.mode === 'battle' && window.__VF3D.state.systemId === 'alpha', { timeout: 10000 });
-  await page.evaluate(() => window.__VF3D.advance(1.5));
-  await sleep(260);
+  await page.evaluate(() => { const v = window.__VF3D; v.state.paused = true; v.snapCamera(0, 1700, 2220); v.advance(1.5); });
+  await sleep(230);
   const warp = await page.evaluate(() => {
     const v = window.__VF3D;
     const left = v.sim.ships.filter((s) => s.team === 0);
@@ -168,14 +168,12 @@ try {
       shots: v.sim.stats.shotsFired,
       activeRifts: v.effects.warpRifts.filter((r) => r.active).length,
       persistentRifts: v.effects.warpRifts.filter((r) => r.active && r.persistent).length,
+      minSpawn: +Math.min(...v.sim.ships.map((s) => Math.abs(s.spawnX))).toFixed(0),
+      gateX: left[0].gateX,
       frontL: +Math.max(...left.map((s) => s.x)).toFixed(0),
       backL: +Math.min(...left.map((s) => s.x)).toFixed(0),
       frontR: +Math.min(...right.map((s) => s.x)).toFixed(0),
       backR: +Math.max(...right.map((s) => s.x)).toFixed(0),
-      throughLeft: left.filter((s) => s.x > s.gateX).length,
-      behindLeft: left.filter((s) => s.x <= s.gateX).length,
-      throughRight: right.filter((s) => s.x < s.gateX).length,
-      behindRight: right.filter((s) => s.x >= s.gateX).length,
       counts: [document.getElementById('playerCount').textContent, document.getElementById('enemyCount').textContent],
       sector: document.getElementById('sectorTag').textContent,
       toast: document.getElementById('toast').textContent.replace(/\s+/g, ' ').trim(),
@@ -183,6 +181,7 @@ try {
       fleetVisible: v.fleetView.root.visible,
       skyVisible: v.stage.battleSkyGroup.visible,
       instanced: (() => { let n = 0; v.stage.scene.traverse((o) => { if (o.isInstancedMesh) n++; }); return n; })(),
+      home: v.stage.battleHomePosition.toArray().map((n) => +n.toFixed(0)),
     };
   });
   report.checks.warp = warp;
@@ -191,15 +190,41 @@ try {
   if (warp.ships !== 80 || warp.alive.join(',') !== '40,40' || warp.initial.join(',') !== '40,40') throw new Error('Unexpected initial armada size');
   if (warp.warping !== 80 || warp.shots !== 0) throw new Error('Fleets should still be arriving at 1.5s');
   if (warp.activeRifts !== 2 || warp.persistentRifts !== 2) throw new Error('Both persistent flank rifts should be open');
-  if (!(warp.backL < -1040 && warp.frontL < -500 && warp.frontR > 500 && warp.backR > 1040)) throw new Error(`Armadas not streaming from both flanks: ${JSON.stringify(warp)}`);
-  if (warp.behindLeft < 5 || warp.throughLeft < 5 || warp.behindRight < 5 || warp.throughRight < 5) throw new Error(`Ships should straddle their flank gate mid-warp: ${JSON.stringify(warp)}`);
+  if (warp.minSpawn < 4800 || Math.abs(warp.gateX) !== 1200) throw new Error(`Warp entries/gates wrong: ${JSON.stringify(warp)}`);
+  if (!(warp.backL < -3800 && warp.frontL < -2900 && warp.frontR > 2900 && warp.backR > 3800)) throw new Error(`Armadas should still be far out at 1.5s: ${JSON.stringify(warp)}`);
   if (warp.counts.join('|') !== '40 / 40|40 / 40') throw new Error('Initial HUD counts wrong');
   if (!/ALPHA CENTAURI · WARPING IN FROM SOL & NIDUS/.test(warp.sector) || !/WARPING IN/.test(warp.toast)) throw new Error('Warp copy missing');
   if (warp.warMapDisplay !== 'none' || !warp.fleetVisible || !warp.skyVisible) throw new Error('Battle layers not shown');
   if (warp.instanced < 48) throw new Error(`Expected instanced fleet pools, saw ${warp.instanced}`);
+  if (warp.home.join(',') !== '0,1700,2220') throw new Error(`Battle home camera wrong: ${warp.home}`);
+
+  // ---------- 2b. Mid-warp: both armadas straddle their far flank gates ----------
+  await page.evaluate(() => window.__VF3D.advance(2.05));
+  await sleep(230);
+  const warpMid = await page.evaluate(() => {
+    const v = window.__VF3D;
+    const left = v.sim.ships.filter((s) => s.team === 0);
+    const right = v.sim.ships.filter((s) => s.team === 1);
+    return {
+      time: +v.sim.time.toFixed(2),
+      warping: v.sim.ships.filter((s) => s.warp > 0).length,
+      shots: v.sim.stats.shotsFired,
+      throughLeft: left.filter((s) => s.x > s.gateX).length,
+      behindLeft: left.filter((s) => s.x <= s.gateX).length,
+      throughRight: right.filter((s) => s.x < s.gateX).length,
+      behindRight: right.filter((s) => s.x >= s.gateX).length,
+      backL: +Math.min(...left.map((s) => s.x)).toFixed(0),
+      frontL: +Math.max(...left.map((s) => s.x)).toFixed(0),
+    };
+  });
+  report.checks.warpMid = warpMid;
+  await shot('warp-mid');
+  if (warpMid.warping !== 80 || warpMid.shots !== 0) throw new Error('Ships should still be mid-warp at 3.55s');
+  if (warpMid.behindLeft < 1 || warpMid.throughLeft < 1 || warpMid.behindRight < 1 || warpMid.throughRight < 1) throw new Error(`Ships should straddle their flank gates mid-warp: ${JSON.stringify(warpMid)}`);
+  if (!(warpMid.frontL > -900 && warpMid.backL < -1200)) throw new Error(`Mid-warp stream positions wrong: ${JSON.stringify(warpMid)}`);
 
   // ---------- 3. Arrival: all 40v40 ships deployed, opening salvos at stand-off ----------
-  await page.evaluate(() => window.__VF3D.advance(2.9));
+  await page.evaluate(() => window.__VF3D.advance(2.8));
   await sleep(280);
   const boot = await page.evaluate(() => {
     const v = window.__VF3D;
@@ -241,8 +266,10 @@ try {
 
   // Live frame loop advancing.
   const frameBefore = await page.evaluate(() => ({ time: window.__VF3D.sim.time, frames: window.__VF3D.stage.renderer.info.render.frame }));
+  await page.evaluate(() => { window.__VF3D.state.paused = false; });
   await sleep(850);
   const frameAfter = await page.evaluate(() => ({ time: window.__VF3D.sim.time, frames: window.__VF3D.stage.renderer.info.render.frame }));
+  await page.evaluate(() => { window.__VF3D.state.paused = true; });
   const running = {
     simSecondsAdvanced: +(frameAfter.time - frameBefore.time).toFixed(3),
     framesAdvanced: frameAfter.frames - frameBefore.frames,
@@ -534,7 +561,7 @@ try {
   // ---------- 11. Restart replays the Alpha battle; topbar WAR MAP returns ----------
   await page.click('[data-deploy="alpha"]');
   await page.waitForFunction(() => document.body.dataset.mode === 'battle' && window.__VF3D.state.systemId === 'alpha', { timeout: 10000 });
-  await page.evaluate(() => window.__VF3D.advance(0.9));
+  await page.evaluate(() => { window.__VF3D.state.paused = true; window.__VF3D.advance(0.9); });
   await page.click('#restartBtn');
   await sleep(180);
   const restarted = await page.evaluate(() => {
@@ -592,7 +619,7 @@ try {
   console.log('VERIFY PASS');
   console.log(JSON.stringify({
     theater: `${theater.cards.length} systems / ${theater.cards.map((c) => c.strongholds).join('-')} strongholds / deploy=${theater.deployButtons.map((b) => b.sys).join(',')}`,
-    warp: `t=${warp.time} ships=${warp.ships} warping=${warp.warping} rifts=${warp.activeRifts} straddle=${warp.behindLeft}+${warp.throughLeft}/${warp.behindRight}+${warp.throughRight}`,
+    warp: `t=${warp.time} far=${warp.frontL}..${warp.backL}/${warp.frontR}..${warp.backR} rifts=${warp.activeRifts} | mid t=${warpMid.time} straddle=${warpMid.behindLeft}+${warpMid.throughLeft}/${warpMid.behindRight}+${warpMid.throughRight}`,
     opening: `t=${boot.time} ${boot.alive.join('v')} arrived=${boot.arrived} shots=${boot.shots} projectiles=${boot.projectiles} instanced=${warp.instanced}`,
     running,
     selection: `${sel2.ids.length} selected | enemy ${enemy.name}`,

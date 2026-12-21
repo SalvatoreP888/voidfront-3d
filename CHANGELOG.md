@@ -2,6 +2,16 @@
 
 All notable changes to Voidfront 3D are recorded here.
 
+## 0.5.0 — 2026-12-20
+
+Huge Alpha Centauri solar system + far-off spawns.
+
+- **Vast battlefield:** `SPACE_RADIUS` 2400 → **6400**, `MAX_SHIP_RADIUS` 2050 → **5800**; pan speed raised to 1200/s, camera zoom limit 10,000. Flank gates moved outward to ±1200 and enlarged (294-unit aperture).
+- **Far spawns:** initial home entries moved from ±1280 → **±5200**; reserve convoy entries ±1580 → **±5000**. Ships make a long Bézier warp run from far outside the system through the flank gate into formation. Warp times raised to 5.4 s / 4.8 s / 4.2 s (Sovereign/Bulwark/Lancer) plus stagger, +0.9 s for reserves: all initial ships arrive around 5.8 s, first lancers fire around 5.0 s.
+- **Huge system backdrop:** Alpha Centauri now reads as a full solar system — binary stars with faceted stellar cores and corona sprites, ringed teal ice giant, warm rocky inner world, outer moon, huge violet ringed gas giant (radius 1650 at `(3700,-1100,-6000)` with 4850 halo), three muted elliptical orbital lanes, a 210-rock instanced asteroid belt around the barycentre, 130 far-field asteroids, 4,200 stars, 620 dust motes and enlarged nebula washes.
+- **Cinematic opening:** battle camera home moved to `(0, 1700, 2220)` with both flank gates fully in frame; intro now starts on a wide establishing shot `(0, 4900, 6350)` over 3.8 s with smoothstep easing, revealing the whole system and the armadas spawning far out before pushing into battle framing.
+- **QA/docs:** tests updated for far entries, long warp periods, gate-thread straddle and 6400 bounds; `scripts/verify.mjs` pauses for deterministic far/mid warp checks (t=1.55 far out at ±3,000–4,000, t=3.6 straddling ±1200), arrival at 6.4 s, plus updated camera assertion. Docs refreshed (`system.png` wide establishing shot, new `warp-in.png`, `battle.png`, `reinforce.png`, `mobile.png`).
+
 ## 0.4.0 — 2026-12-20
 
 The Constant Battlefield — massive scale refit.

@@ -38,11 +38,11 @@ function makeStarTexture() {
 }
 
 function makeGasGiant() {
-  const radius = 950;
+  const radius = 1650;
   const detail = 3;
   const group = new THREE.Group();
-  group.position.set(1450, -700, -2550);
-  group.rotation.set(0.88, 0.15, 0.38);
+  group.position.set(3700, -1100, -6000);
+  group.rotation.set(0.92, 0.18, 0.34);
 
   const base = new THREE.IcosahedronGeometry(radius, detail).toNonIndexed();
   const pos = base.attributes.position;
@@ -100,14 +100,78 @@ function makeGasGiant() {
     side: THREE.DoubleSide,
     fog: false,
   });
-  const ringA = new THREE.Mesh(new THREE.TorusGeometry(radius * 1.2, radius * 0.014, 4, 180), ringMatA);
-  const ringB = new THREE.Mesh(new THREE.TorusGeometry(radius * 1.38, radius * 0.007, 4, 180), ringMatB);
+  const ringA = new THREE.Mesh(new THREE.TorusGeometry(radius * 1.24, radius * 0.018, 4, 200), ringMatA);
+  const ringB = new THREE.Mesh(new THREE.TorusGeometry(radius * 1.44, radius * 0.009, 4, 200), ringMatB);
   ringA.scale.z = 0.32;
   ringB.scale.z = 0.32;
   group.add(ringA, ringB);
   group.userData.spin = mesh;
   group.userData.ringMats = [ringMatA, ringMatB];
   return group;
+}
+
+
+// Far solar-system bodies: faceted low-poly spheres with baked band/terminator
+// lighting, so they stay crisp without lights or extra draw calls.
+function makeFarPlanet(radius, detail, paletteHex, position, rotation = [0, 0, 0], bandFreq = 9) {
+  const quat = new THREE.Quaternion().setFromEuler(new THREE.Euler(...rotation));
+  const base = new THREE.IcosahedronGeometry(radius, detail).toNonIndexed();
+  const pos = base.attributes.position;
+  const colors = new Float32Array(pos.count * 3);
+  const palette = paletteHex.map((hex) => new THREE.Color(hex));
+  const sunDir = new THREE.Vector3(-1.0, 0.46, 0.06).normalize();
+  const localSun = sunDir.clone().applyQuaternion(quat.clone().invert());
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  const ab = new THREE.Vector3(), ac = new THREE.Vector3(), normal = new THREE.Vector3();
+  const centroid = new THREE.Vector3(), temp = new THREE.Color();
+  for (let i = 0; i < pos.count; i += 3) {
+    a.fromBufferAttribute(pos, i); b.fromBufferAttribute(pos, i + 1); c.fromBufferAttribute(pos, i + 2);
+    ab.subVectors(b, a); ac.subVectors(c, a);
+    normal.crossVectors(ab, ac).normalize();
+    centroid.copy(a).add(b).add(c).multiplyScalar(1 / 3);
+    if (normal.dot(centroid) < 0) normal.negate();
+    const cy = centroid.y / radius;
+    const band = Math.sin(cy * bandFreq + Math.sin(cy * bandFreq * 2.1 + 1.3) * 0.55);
+    const idx = Math.min(palette.length - 1, Math.max(0, Math.floor((band * 0.5 + 0.5) * palette.length)));
+    const lambert = Math.max(0, normal.dot(localSun));
+    const shade = 0.2 + 1.0 * Math.pow(lambert, 0.8) + 0.12 * Math.pow(1 - Math.abs(lambert), 3);
+    temp.copy(palette[idx]).multiplyScalar(shade);
+    for (let k = 0; k < 3; k++) {
+      colors[(i + k) * 3] = temp.r;
+      colors[(i + k) * 3 + 1] = temp.g;
+      colors[(i + k) * 3 + 2] = temp.b;
+    }
+  }
+  base.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  const mesh = new THREE.Mesh(base, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }));
+  mesh.position.set(...position);
+  mesh.rotation.set(...rotation);
+  return mesh;
+}
+
+function makeStarCore(radius, paletteHex, position) {
+  const base = new THREE.IcosahedronGeometry(radius, 2).toNonIndexed();
+  const pos = base.attributes.position;
+  const colors = new Float32Array(pos.count * 3);
+  const palette = paletteHex.map((hex) => new THREE.Color(hex));
+  const temp = new THREE.Color();
+  for (let i = 0; i < pos.count; i += 3) {
+    const x = (pos.getX(i) + pos.getX(i + 1) + pos.getX(i + 2)) / 3 / radius;
+    const y = (pos.getY(i) + pos.getY(i + 1) + pos.getY(i + 2)) / 3 / radius;
+    const z = (pos.getZ(i) + pos.getZ(i + 1) + pos.getZ(i + 2)) / 3 / radius;
+    const swirl = Math.sin(x * 5.1 + y * 3.7 + z * 4.3) + Math.sin(x * 11.3 - z * 8.1);
+    const idx = Math.min(palette.length - 1, Math.max(0, Math.floor((swirl * 0.25 + 0.5) * palette.length)));
+    temp.copy(palette[idx]).multiplyScalar(0.95 + 0.22 * (swirl * 0.5 + 0.5));
+    for (let k = 0; k < 3; k++) {
+      colors[(i + k) * 3] = temp.r;
+      colors[(i + k) * 3 + 1] = temp.g;
+      colors[(i + k) * 3 + 2] = temp.b;
+    }
+  }
+  base.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  const mesh = new THREE.Mesh(base, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, toneMapped: false }));
+  mesh.position.set(...position);
+  return mesh;
 }
 
 const PLANET_PALETTES = {
@@ -139,7 +203,7 @@ function bakePlanetColors(geometry, quaternion, paletteHex) {
     normal.crossVectors(ab, ac).normalize();
     centroid.copy(a).add(b).add(c).multiplyScalar(1 / 3);
     if (normal.dot(centroid) < 0) normal.negate();
-    const cy = centroid.y / 950;
+    const cy = centroid.y / 1700;
     const band = Math.sin(cy * 13 + Math.sin(cy * 27) * 0.5 + Math.sin(cy * 5.5) * 0.4);
     const idx = Math.min(palette.length - 1, Math.max(0, Math.floor((band * 0.5 + 0.5) * palette.length)));
     const lambert = Math.max(0, normal.dot(localSun));
@@ -179,7 +243,7 @@ function ownerHex(owner) {
 }
 
 function makeMoon() {
-  const geo = new THREE.IcosahedronGeometry(48, 1);
+  const geo = new THREE.IcosahedronGeometry(120, 1);
   const material = new THREE.MeshStandardMaterial({
     color: '#7b82b0',
     emissive: '#2c3158',
@@ -189,7 +253,7 @@ function makeMoon() {
     flatShading: true,
   });
   const mesh = new THREE.Mesh(geo, material);
-  mesh.position.set(-1439, -1275, -999);
+  mesh.position.set(2400, -1600, -3600);
   return mesh;
 }
 
@@ -211,15 +275,15 @@ export class Stage {
     this.mode = 'battle';
     this.theaterPosition = new THREE.Vector3(0, 760, 1350);
     this.theaterTarget = new THREE.Vector3(0, 0, -20);
-    this.battleStartPosition = new THREE.Vector3(0, 2100, 2700);
-    this.battleHomePosition = new THREE.Vector3(0, 1180, 1530);
+    this.battleStartPosition = new THREE.Vector3(0, 4900, 6350);
+    this.battleHomePosition = new THREE.Vector3(0, 1700, 2220);
 
-    this.camera = new THREE.PerspectiveCamera(42, 1, 1, 14000);
+    this.camera = new THREE.PerspectiveCamera(42, 1, 1, 26000);
     this.camera.position.copy(this.battleStartPosition);
     this.homePosition = this.battleHomePosition.clone();
     this.homeTarget = new THREE.Vector3(0, 0, 0);
     this.startPosition = this.camera.position.clone();
-    this.introDuration = 2.35;
+    this.introDuration = 3.8;
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.target.copy(this.homeTarget);
@@ -229,7 +293,7 @@ export class Stage {
     this.controls.zoomSpeed = 0.78;
     this.controls.panSpeed = 0.85;
     this.controls.minDistance = 220;
-    this.controls.maxDistance = 3600;
+    this.controls.maxDistance = 10000;
     this.controls.minPolarAngle = 0.18;
     this.controls.maxPolarAngle = 1.46;
     this.controls.mouseButtons = {
@@ -240,7 +304,7 @@ export class Stage {
     this.controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
     this.controls.enabled = false;
     this.intro = 0;
-    this.introDuration = 2.05;
+    this.introDuration = 3.8;
     this.introActive = true;
     this.raycaster = new THREE.Raycaster();
     this.ndc = new THREE.Vector2();
@@ -249,6 +313,7 @@ export class Stage {
     this.buildLights();
     this.buildBackdrop();
     this.buildPlanets();
+    this.buildSolarSystem();
     this.buildAsteroidField();
     this.buildTheater();
 
@@ -293,14 +358,14 @@ export class Stage {
     const starTex = makeStarTexture();
 
     // Deep starfield shell — three brightness tiers for depth.
-    const starCount = 3200;
+    const starCount = 4200;
     const positions = new Float32Array(starCount * 3);
     const colors = new Float32Array(starCount * 3);
     const color = new THREE.Color();
     for (let i = 0; i < starCount; i++) {
       const theta = rng() * Math.PI * 2;
       const phi = Math.acos(2 * rng() - 1);
-      const radius = 2300 + rng() * 3000;
+      const radius = 3600 + rng() * 7200;
       positions[i * 3] = radius * Math.sin(phi) * Math.cos(theta);
       positions[i * 3 + 1] = radius * Math.cos(phi);
       positions[i * 3 + 2] = radius * Math.sin(phi) * Math.sin(theta);
@@ -348,39 +413,39 @@ export class Stage {
         rotation: -0.38,
       })
     );
-    band.position.set(-220, -940, -2400);
-    band.scale.set(4200, 820, 1);
+    band.position.set(-350, -1400, -4700);
+    band.scale.set(8200, 1500, 1);
     this.scene.add(band);
 
     // Teal, violet and ember nebula washes fill open space around the fleets.
     const nebulaDefs = [
       {
-        stops: [[0, 'rgba(60, 172, 215, 0.32)'], [0.42, 'rgba(30, 96, 142, 0.15)'], [1, 'rgba(0, 0, 0, 0)']],
+        stops: [[0, 'rgba(60, 172, 215, 0.3)'], [0.42, 'rgba(30, 96, 142, 0.14)'], [1, 'rgba(0, 0, 0, 0)']],
         color: '#5ac9ee',
-        pos: [-1073, -765, -1358],
-        scale: [2450, 1400],
-        opacity: 0.55,
+        pos: [-2700, -1700, -3600],
+        scale: [5600, 3100],
+        opacity: 0.48,
       },
       {
-        stops: [[0, 'rgba(58, 166, 206, 0.26)'], [0.45, 'rgba(28, 88, 128, 0.12)'], [1, 'rgba(0, 0, 0, 0)']],
+        stops: [[0, 'rgba(58, 166, 206, 0.22)'], [0.45, 'rgba(28, 88, 128, 0.1)'], [1, 'rgba(0, 0, 0, 0)']],
         color: '#64cdea',
-        pos: [-620, -980, -520],
-        scale: [1750, 950],
-        opacity: 0.42,
-      },
-      {
-        stops: [[0, 'rgba(112, 86, 190, 0.24)'], [0.5, 'rgba(60, 45, 120, 0.11)'], [1, 'rgba(0, 0, 0, 0)']],
-        color: '#a48cff',
-        pos: [29, -894, -1737],
-        scale: [2700, 1400],
-        opacity: 0.34,
-      },
-      {
-        stops: [[0, 'rgba(210, 112, 72, 0.26)'], [0.46, 'rgba(118, 54, 38, 0.12)'], [1, 'rgba(0, 0, 0, 0)']],
-        color: '#ff9f76',
-        pos: [930, -1130, -680],
-        scale: [1850, 950],
+        pos: [-1000, -1500, -1800],
+        scale: [3600, 1900],
         opacity: 0.36,
+      },
+      {
+        stops: [[0, 'rgba(112, 86, 190, 0.25)'], [0.5, 'rgba(60, 45, 120, 0.11)'], [1, 'rgba(0, 0, 0, 0)']],
+        color: '#a48cff',
+        pos: [500, -2100, -5300],
+        scale: [6400, 3300],
+        opacity: 0.36,
+      },
+      {
+        stops: [[0, 'rgba(210, 112, 72, 0.24)'], [0.46, 'rgba(118, 54, 38, 0.11)'], [1, 'rgba(0, 0, 0, 0)']],
+        color: '#ff9f76',
+        pos: [2500, -1900, -3200],
+        scale: [4400, 2300],
+        opacity: 0.32,
       },
     ];
     this.nebulae = [];
@@ -403,14 +468,14 @@ export class Stage {
     }
 
     // Drifting dust near the engagement volume.
-    const dustCount = 520;
+    const dustCount = 620;
     const dustPos = new Float32Array(dustCount * 3);
     for (let i = 0; i < dustCount; i++) {
       const a = rng() * Math.PI * 2;
-      const r = 240 + Math.sqrt(rng()) * 1450;
+      const r = 500 + Math.sqrt(rng()) * 3900;
       dustPos[i * 3] = Math.cos(a) * r;
-      dustPos[i * 3 + 1] = -380 + rng() * 760;
-      dustPos[i * 3 + 2] = Math.sin(a) * r * 0.85 - 160;
+      dustPos[i * 3 + 1] = -520 + rng() * 1100;
+      dustPos[i * 3 + 2] = Math.sin(a) * r * 0.8 - 1400;
     }
     const dustGeo = new THREE.BufferGeometry();
     dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
@@ -460,7 +525,8 @@ export class Stage {
       })
     );
     halo.position.copy(gasGiant.position);
-    halo.scale.set(3050, 3050, 1);
+    halo.scale.set(4850, 4850, 1);
+    halo.material.opacity = 0.42;
     this.halo = halo;
     this.battleSkyGroup.add(halo);
 
@@ -493,13 +559,103 @@ export class Stage {
       this.battleSkyGroup.add(sprite);
       return sprite;
     };
-    this.sunA = makeSunSprite([-995, -590, -1505], 640);
-    this.sunB = makeSunSprite([-140, -400, -1520], 420);
+    // Alpha Centauri binary: huge faceted stellar cores wrapped in soft corona sprites.
+    const coreA = makeStarCore(400, ['#fff3cf', '#ffd27a', '#ffb347', '#ffe7a8', '#ff9d42'], [-1800, -900, -4200]);
+    const coreB = makeStarCore(230, ['#f0fbff', '#bfe8ff', '#7cc8ff', '#dcf5ff', '#8fd8ff'], [-1100, -600, -4400]);
+    const corePulseA = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: sunTex, color: '#ffd38a', transparent: true, opacity: 0.42,
+        blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false,
+      })
+    );
+    corePulseA.position.copy(coreA.position);
+    corePulseA.scale.set(1450, 1450, 1);
+    const corePulseB = corePulseA.clone();
+    corePulseB.material = corePulseA.material.clone();
+    corePulseB.material.color.set('#9fd6ff');
+    corePulseB.material.opacity = 0.34;
+    corePulseB.position.copy(coreB.position);
+    corePulseB.scale.set(780, 780, 1);
+    this.battleSkyGroup.add(coreA, coreB, corePulseA, corePulseB);
+    this.sunCores = [coreA, coreB];
+
+    this.sunA = makeSunSprite([-1800, -900, -4200], 2300);
+    this.sunB = makeSunSprite([-1100, -600, -4400], 1250);
+  }
+
+  buildSolarSystem() {
+    const g = this.battleSkyGroup;
+    // Ice giant with a thin tilted ring, upper centre between the suns and gas giant.
+    const ice = makeFarPlanet(460, 2, ['#1f4f6c', '#2c6f8d', '#4196b2', '#255a72', '#174058', '#6fc1d5', '#347f99'], [1200, -1900, -5600], [0.35, 0.2, -0.25], 7.5);
+    g.add(ice);
+    const iceRing = new THREE.Mesh(
+      new THREE.TorusGeometry(460 * 1.6, 460 * 0.012, 4, 110),
+      new THREE.MeshBasicMaterial({ color: '#7fd1e6', transparent: true, opacity: 0.24, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })
+    );
+    iceRing.position.copy(ice.position);
+    iceRing.rotation.set(1.16, 0.18, 0.34);
+    iceRing.scale.z = 0.34;
+    g.add(iceRing);
+    this.iceGiant = ice;
+    this.iceRing = iceRing;
+
+    // Warm rocky inner world and a small outer moon.
+    g.add(makeFarPlanet(230, 2, ['#5f4034', '#8d6048', '#b78358', '#74503d', '#4a3128', '#d7a272'], [-2350, -1320, -3250], [0.25, 0.5, 0.1], 6.5));
+    g.add(makeFarPlanet(120, 1, ['#53627a', '#7d8ea6', '#a8b7c9', '#3e4b5e'], [2400, -1600, -3600], [0.4, 0.2, 0.3], 4.0));
+
+    // Giant orbital lanes + asteroid belt around the Alpha Centauri barycentre.
+    const orbitGroup = new THREE.Group();
+    orbitGroup.position.set(-1500, -700, -4700);
+    orbitGroup.rotation.set(0.2, 0.0, -0.12);
+    g.add(orbitGroup);
+    const orbitDefs = [
+      [1250, '#c8a77e', 0.1, 6],
+      [2200, '#8fa9c9', 0.075, 5],
+      [3300, '#a18bd0', 0.055, 4],
+    ];
+    for (const [radius, color, opacity, thickness] of orbitDefs) {
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(radius - thickness, radius + thickness, 220),
+        new THREE.MeshBasicMaterial({
+          color, transparent: true, opacity, blending: THREE.AdditiveBlending,
+          depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
+        })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      orbitGroup.add(ring);
+    }
+    this.systemOrbitGroup = orbitGroup;
+
+    const rng = mulberry32(0x0b17a1);
+    const beltCount = 210;
+    const beltGeo = new THREE.IcosahedronGeometry(1, 0);
+    const beltMat = new THREE.MeshStandardMaterial({ color: '#6a7887', roughness: 0.94, metalness: 0.12, flatShading: true });
+    const belt = new THREE.InstancedMesh(beltGeo, beltMat, beltCount);
+    belt.frustumCulled = false;
+    const dummy = new THREE.Object3D();
+    const shade = new THREE.Color();
+    for (let i = 0; i < beltCount; i++) {
+      const a = rng() * Math.PI * 2;
+      const rr = 2650 + (rng() - 0.5) * 440;
+      dummy.position.set(Math.cos(a) * rr, (rng() - 0.5) * 70, Math.sin(a) * rr);
+      dummy.rotation.set(rng() * 6.28, rng() * 6.28, rng() * 6.28);
+      const s = 6 + Math.pow(rng(), 2.2) * 26;
+      dummy.scale.set(s * (0.7 + rng() * 0.5), s * (0.6 + rng() * 0.5), s * (0.7 + rng() * 0.5));
+      dummy.updateMatrix();
+      belt.setMatrixAt(i, dummy.matrix);
+      const v = 0.68 + rng() * 0.55;
+      shade.setRGB(0.28 * v, 0.33 * v, 0.4 * v);
+      belt.setColorAt(i, shade);
+    }
+    belt.instanceMatrix.needsUpdate = true;
+    if (belt.instanceColor) belt.instanceColor.needsUpdate = true;
+    orbitGroup.add(belt);
+    this.systemBelt = belt;
   }
 
   buildAsteroidField() {
     const rng = mulberry32(0xa57e201d);
-    const count = 170;
+    const count = 130;
     const geo = new THREE.IcosahedronGeometry(1, 0);
     const mat = new THREE.MeshStandardMaterial({
       color: '#5a6977',
@@ -511,12 +667,12 @@ export class Stage {
     const dummy = new THREE.Object3D();
     const color = new THREE.Color();
     for (let i = 0; i < count; i++) {
-      const depth = -Math.abs(rng() * 2000 + 560);
+      const depth = -Math.abs(rng() * 3900 + 1550);
       const spread = rng() - 0.5;
-      const x = spread * (1700 + rng() * 1800);
-      const y = -500 + rng() * 700;
+      const x = spread * (3000 + rng() * 5400);
+      const y = -650 + rng() * 900;
       const z = depth;
-      const size = 3 + Math.pow(rng(), 2.4) * 24;
+      const size = 5 + Math.pow(rng(), 2.4) * 30;
       dummy.position.set(x, y, z);
       dummy.rotation.set(rng() * Math.PI, rng() * Math.PI, rng() * Math.PI);
       dummy.scale.set(size * (0.7 + rng() * 0.6), size * (0.6 + rng() * 0.5), size * (0.7 + rng() * 0.6));
@@ -820,7 +976,7 @@ export class Stage {
         moonColor: '#8d9fd2', moonEmissive: '#343e78',
         nebs: [['#5cd3f2', 0.5], ['#ffd28a', 0.36], ['#7ea8ff', 0.3], ['#ffb37c', 0.26]],
         key: ['#fff0d0', 2.28], cool: ['#63b8ff', 0.78], ember: ['#ffb060', 1.25],
-        sunA: { color: '#ffe0a0', opacity: 0.78, scale: 740 }, sunB: { color: '#d6f0ff', opacity: 0.5, scale: 460 },
+        sunA: { color: '#ffe0a0', opacity: 0.74, scale: 2450 }, sunB: { color: '#d6f0ff', opacity: 0.5, scale: 1320 },
         dust: '#b6e4ff', asteroid: '#63798a', starMat: '#f2f8ff', moonTint: null,
       },
       alpha: {
@@ -829,7 +985,7 @@ export class Stage {
         moonColor: '#b29cd8', moonEmissive: '#45316e',
         nebs: [['#44c6e6', 0.46], ['#ffb36b', 0.35], ['#b08cff', 0.42], ['#ff8d70', 0.24]],
         key: ['#f0e6ff', 2.0], cool: ['#6f7cff', 0.78], ember: ['#ffa06e', 1.12],
-        sunA: { color: '#ffd09a', opacity: 0.58, scale: 560 }, sunB: { color: '#9fdcff', opacity: 0.55, scale: 420 },
+        sunA: { color: '#ffd09a', opacity: 0.58, scale: 2400 }, sunB: { color: '#9fdcff', opacity: 0.55, scale: 1300 },
         dust: '#c0b1ff', asteroid: '#6a6078', starMat: '#efe4ff', moonTint: null,
       },
       nidus: {
@@ -838,7 +994,7 @@ export class Stage {
         moonColor: '#b07878', moonEmissive: '#5a2424',
         nebs: [['#ff6d58', 0.42], ['#ff9a6d', 0.3], ['#b15cff', 0.34], ['#ff4e44', 0.32]],
         key: ['#ffe2d6', 2.0], cool: ['#b4566a', 0.7], ember: ['#ff7a55', 1.45],
-        sunA: { color: '#ff8a63', opacity: 0.72, scale: 700 }, sunB: { color: '#ff5a3c', opacity: 0.22, scale: 380 },
+        sunA: { color: '#ff8a63', opacity: 0.72, scale: 2500 }, sunB: { color: '#ff5a3c', opacity: 0.22, scale: 1250 },
         dust: '#ffb09e', asteroid: '#6b4a4a', starMat: '#ffd7cc', moonTint: null,
       },
     };
@@ -943,7 +1099,7 @@ export class Stage {
     if (this.battleSkyGroup) this.battleSkyGroup.visible = !theater;
     this.controls.enablePan = !theater;
     this.controls.minDistance = theater ? 480 : 220;
-    this.controls.maxDistance = theater ? 2700 : 3600;
+    this.controls.maxDistance = theater ? 2700 : 10000;
     if (theater) {
       this.introActive = false;
       this.intro = 1;
@@ -962,10 +1118,10 @@ export class Stage {
     if (this.battleSkyGroup) this.battleSkyGroup.visible = true;
     this.controls.enablePan = true;
     this.controls.minDistance = 220;
-    this.controls.maxDistance = 3600;
+    this.controls.maxDistance = 10000;
     this.applySystemTheme(systemId || 'alpha');
     this.intro = 0;
-    this.introDuration = 2.35;
+    this.introDuration = 3.8;
     this.introActive = true;
     this.startPosition.copy(this.battleStartPosition);
     this.camera.position.copy(this.battleStartPosition);
@@ -1112,7 +1268,7 @@ export class Stage {
   update(dt, time) {
     if (this.introActive) {
       this.intro = Math.min(1, this.intro + dt / this.introDuration);
-      const ease = 1 - Math.pow(1 - this.intro, 3);
+      const ease = this.intro * this.intro * (3 - 2 * this.intro);
       this.camera.position.lerpVectors(this.startPosition, this.homePosition, ease);
       this.camera.lookAt(this.homeTarget);
       this.controls.target.copy(this.homeTarget);

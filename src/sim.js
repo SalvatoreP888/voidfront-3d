@@ -2,18 +2,21 @@
 // Pure data + fixed-step logic. No DOM, Three.js, wall-clock or Math.random.
 
 export const VISUAL_SCALE = 14;
-export const SPACE_RADIUS = 2400;
-export const MAX_SHIP_RADIUS = 2050;
+export const SPACE_RADIUS = 6400;
+export const MAX_SHIP_RADIUS = 5800;
+export const WARP_GATE_X = 1200;
 export const TEAM_NAMES = ['AEGIS', 'CRIMSON'];
 export const TEAM_COLOR = ['#62e9ff', '#ff9469'];
 export const TEAM_SOFT = ['#1b6f86', '#8a422b'];
+// Home-system warp entries sit far outside the battle volume; ships cross the
+// flank gate at ±WARP_GATE_X before fanning into their formation.
 export const WARP_ENTRY = [
-  { x: -1280, z: -30 },
-  { x: 1280, z: 30 },
+  { x: -5200, z: -40 },
+  { x: 5200, z: 40 },
 ];
 export const REINFORCE_ENTRY = [
-  { x: -1580, z: -30 },
-  { x: 1580, z: 30 },
+  { x: -5000, z: -40 },
+  { x: 5000, z: 40 },
 ];
 
 export const SHIP_CLASSES = {
@@ -198,18 +201,18 @@ export class Simulation {
   addShip(team, classKey, name, x, z, heading, slot, warpDelay = 0, reinforcement = false) {
     const cls = SHIP_CLASSES[classKey];
     const id = this.nextId++;
-    const warpBase = classKey === 'sovereign' ? 3.2 : classKey === 'bulwark' ? 2.6 : 2.1;
-    const warp = warpBase + (slot % 8) * 0.05 + warpDelay + (team === 1 ? 0.15 : 0) + (reinforcement ? 0.45 : 0);
+    const warpBase = classKey === 'sovereign' ? 5.4 : classKey === 'bulwark' ? 4.8 : 4.2;
+    const warp = warpBase + (slot % 8) * 0.06 + warpDelay + (team === 1 ? 0.15 : 0) + (reinforcement ? 0.9 : 0);
     const entry = reinforcement ? REINFORCE_ENTRY[team] : WARP_ENTRY[team];
     const side = team === 0 ? -1 : 1;
     const h1 = ((id * 2654435761) >>> 0) / 4294967296;
     const h2 = ((id * 2246822519) >>> 0) / 4294967296;
-    const spawnX = entry.x + side * (reinforcement ? 20 + h1 * 90 : 20 + h1 * 120);
+    const spawnX = entry.x + side * (reinforcement ? 20 + h1 * 90 : 20 + h1 * 110);
     const spawnZ = entry.z + (h2 * 2 - 1) * (reinforcement ? 150 : 220);
     const fx = x + (h1 - 0.5) * (reinforcement ? 26 : 16);
     const fz = z + (h2 - 0.5) * (reinforcement ? 14 : 8);
-    const gateX = side * 1030;
-    const gateZ = -20 + (h1 - 0.5) * 46;
+    const gateX = side * WARP_GATE_X;
+    const gateZ = -20 + (h1 - 0.5) * 60;
     const startHeading = Math.atan2(gateX - spawnX, gateZ - spawnZ);
     const ship = {
       id,
