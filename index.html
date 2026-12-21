@@ -4,8 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <meta name="theme-color" content="#030912" />
-    <meta name="description" content="Voidfront 3D — a stylized low-poly three-system space war. Both fleets warp in; every battle decides who holds the frontier." />
-    <title>VOIDFRONT 3D — Three-System War</title>
+    <meta name="description" content="Voidfront 3D — a stylized low-poly three-system war. Armadas warp from Sol and Nidus into Alpha Centauri, the constant battlefield." />
+    <title>VOIDFRONT 3D — The Constant Battlefield</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2306101d'/%3E%3Cpath d='M32 8 54 50 32 40 10 50Z' fill='%2359e7ff'/%3E%3Cpath d='M32 20 43 42 32 37 21 42Z' fill='%2306101d'/%3E%3C/svg%3E" />
   </head>
   <body data-mode="theater">
@@ -30,7 +30,7 @@
         <div class="engagement" aria-live="polite">
           <span class="eyebrow">ENGAGEMENT CLOCK</span>
           <strong id="clock">00:00</strong>
-          <span class="sector" id="sectorTag">SOL · WARPING IN</span>
+          <span class="sector" id="sectorTag">ALPHA CENTAURI · WARPING IN FROM SOL &amp; NIDUS</span>
         </div>
 
         <nav class="actions" aria-label="Battle controls">
@@ -45,10 +45,10 @@
         <div class="fleet-head">
           <span class="fleet-dot"></span>
           <div>
-            <span class="eyebrow">TASK FORCE</span>
+            <span class="eyebrow">SOL ARMADA</span>
             <strong>AEGIS</strong>
           </div>
-          <span class="fleet-count" id="playerCount">24 / 24</span>
+          <span class="fleet-count" id="playerCount">32 / 32</span>
         </div>
         <div class="meter"><i id="playerBar"></i></div>
         <div class="fleet-sub"><span>HULL INTEGRITY</span><span id="playerHull">100%</span></div>
@@ -56,9 +56,9 @@
 
       <section class="fleet-card fleet-enemy" aria-label="Crimson fleet status">
         <div class="fleet-head">
-          <span class="fleet-count" id="enemyCount">24 / 24</span>
+          <span class="fleet-count" id="enemyCount">32 / 32</span>
           <div class="right">
-            <span class="eyebrow">HOSTILE FLEET</span>
+            <span class="eyebrow">NIDUS ARMADA</span>
             <strong>CRIMSON</strong>
           </div>
           <span class="fleet-dot"></span>
@@ -80,8 +80,8 @@
           <span><kbd>DRAG</kbd> ORBIT</span>
           <span><kbd>WHEEL</kbd> ZOOM</span>
         </div>
-        <button id="allBtn" class="ghost-btn compact" type="button" title="Select all ships (E)">SELECT ALL <span>24</span></button>
-        <div class="seed">THREE-SYSTEM WAR</div>
+        <button id="allBtn" class="ghost-btn compact" type="button" title="Select all ships (E)">SELECT ALL <span>32</span></button>
+        <div class="seed">THE CONSTANT BATTLEFIELD</div>
       </footer>
 
       <section id="warMap" class="war-map" aria-label="Three-system theater of war">
@@ -94,8 +94,8 @@
         <div class="system-grid" id="systemGrid"></div>
         <footer class="war-foot">
           <div class="war-lane">
-            <span class="eyebrow">WARP CORRIDOR</span>
-            <strong>SOL <i>↔</i> ALPHA CENTAURI <i>↔</i> NIDUS EXPANSE</strong>
+            <span class="eyebrow">WARP CORRIDORS</span>
+            <strong>SOL <i>→</i> ALPHA CENTAURI <i>←</i> NIDUS EXPANSE</strong>
           </div>
           <div class="war-score" id="warScore"></div>
           <button id="warResetBtn" class="ghost-btn" type="button">RESET WAR</button>

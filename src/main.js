@@ -14,7 +14,6 @@ import {
   resetWarState,
   applyBattleResult,
   warSummary,
-  frontLine,
 } from './war.js';
 import { WarMapUI } from './warUi.js';
 
@@ -104,6 +103,9 @@ function bindSimulation(nextSim) {
     fleetView.handleEvent(evt);
   }
   if (state.mode === 'battle' && sim.ships.some((s) => s.warp > 0)) effects.openWarpRifts(4.3);
+  for (const evt of events) {
+    if (evt.type === 'reinforce') effects.boostWarpRifts(evt.team, 1);
+  }
   fleetView.sync(sim, [], 0, sim.time, state.selectedIds, state.inspectedId, state.hoverId);
   swarm.sync(sim, sim.time);
   hud.update(sim, {
@@ -128,19 +130,20 @@ function refreshWarUI() {
   if (typeof warMapUI !== 'undefined') warMapUI.render(war);
 }
 
-function startBattle(systemId) {
-  const system = systemById(systemId);
+function startBattle(systemId = 'alpha') {
+  if (systemId !== 'alpha') return;
+  const system = systemById('alpha');
   if (!system) return;
   state.mode = 'battle';
-  state.systemId = systemId;
+  state.systemId = 'alpha';
   state.outcomeShown = false;
   document.body.dataset.mode = 'battle';
-  stage.enterBattle(systemId);
+  stage.enterBattle('alpha');
   setBattleWorldVisible(true);
   const seed = baseSeed;
   baseSeed = (baseSeed + 1) >>> 0;
   bindSimulation(new Simulation(seed));
-  hud.notify('WARPING IN', `${system.name} · both fleets arriving`);
+  hud.notify('WARPING IN', 'SOL → ALPHA ← NIDUS · both armadas arriving');
   updateDebug();
 }
 
@@ -171,19 +174,15 @@ function resetWar() {
 }
 
 function resolveCampaign() {
-  const system = systemById(state.systemId);
   const result = sim.outcome?.result === 'victory' ? 'victory' : sim.outcome?.result === 'defeat' ? 'defeat' : 'draw';
-  const resultInfo = applyBattleResult(war, state.systemId, result);
+  const resultInfo = applyBattleResult(war, 'alpha', result);
   persistWar();
   refreshWarUI();
-  const nextId = frontLine(war);
-  const next = nextId ? systemById(nextId) : null;
   return {
-    systemName: system ? system.name : state.systemId,
+    systemName: 'ALPHA CENTAURI',
     result,
     resultInfo,
     summary: resultInfo.summary,
-    nextFrontName: next ? next.name : null,
   };
 }
 
@@ -223,16 +222,7 @@ function flashAllButton() {
 }
 
 function pickShipAt(clientX, clientY) {
-  const hits = stage.raycastObjects(clientX, clientY, fleetView.pickTargets);
-  for (const hit of hits) {
-    const id = hit.object.userData.shipId;
-    const ship = sim.shipById(id);
-    if (ship && ship.alive) {
-      const view = fleetView.shipViews.get(id);
-      if (view && view.model.visible) return ship;
-    }
-  }
-  return null;
+  return fleetView.pick(sim, (x, y, z) => stage.projectPoint(x, y, z), clientX, clientY);
 }
 
 function pruneSelection() {
@@ -405,7 +395,9 @@ function drainEvents() {
     fleetView.handleEvent(evt);
     if (evt.type === 'reinforce') {
       const label = evt.team === 0 ? 'AEGIS' : 'CRIMSON';
-      hud.notify('REINFORCEMENTS', `${label} reserve wave ${evt.wave} warping in · ${evt.count} ships`);
+      const origin = evt.team === 0 ? 'SOL' : 'NIDUS';
+      effects.boostWarpRifts(evt.team, 1);
+      hud.notify('REINFORCEMENTS', `${label} convoy from ${origin} warping in · ${evt.count} ships`);
     }
   }
 }
@@ -464,7 +456,7 @@ window.__VF3D = {
   projectShip(id) {
     const ship = sim.shipById(id);
     if (!ship) return null;
-    return stage.projectPoint(ship.x, 5.0, ship.z);
+    return stage.projectPoint(ship.x, 30, ship.z);
   },
   projectPoint(x, y, z) {
     return stage.projectPoint(x, y, z);

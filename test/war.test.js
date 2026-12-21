@@ -3,10 +3,13 @@ import assert from 'node:assert/strict';
 import {
   SYSTEMS,
   LANES,
+  OWNERS,
   WAR_STORAGE_KEY,
+  FRONT_STEP,
+  FRONT_MAX,
   createWarState,
   normalizeWarState,
-  ownerOf,
+  ownerInfo,
   warSummary,
   frontLine,
   applyBattleResult,
@@ -14,74 +17,104 @@ import {
   hydrateWarState,
 } from '../src/war.js';
 
-test('three-system war opens with Sol Aegis, Alpha contested, Nidus Crimson', () => {
-  const war = createWarState();
+test('three-system theater: Sol and Nidus are homeworlds, Alpha Centauri is the constant battlefield', () => {
   assert.equal(SYSTEMS.length, 3);
   assert.deepEqual(SYSTEMS.map((s) => s.id), ['sol', 'alpha', 'nidus']);
-  assert.equal(ownerOf(war, 'sol'), 'aegis');
-  assert.equal(ownerOf(war, 'alpha'), 'neutral');
-  assert.equal(ownerOf(war, 'nidus'), 'crimson');
-  assert.deepEqual(warSummary(war), { aegis: 1, crimson: 1, neutral: 1, total: 3, status: 'ongoing' });
-  assert.equal(frontLine(war), 'alpha');
-  assert.ok(SYSTEMS.some((s) => s.strongholds.includes('GAIA SHIELD')));
-  assert.ok(SYSTEMS.some((s) => s.strongholds.includes('HIVE SPIRE')));
-  assert.equal(SYSTEMS[0].strongholds.length + SYSTEMS[1].strongholds.length + SYSTEMS[2].strongholds.length, 16);
-  assert.deepEqual(LANES.map((l) => `${l.from}>${l.to}`), ['sol>alpha', 'alpha>nidus']);
-  assert.equal(WAR_STORAGE_KEY, 'voidfront3d.war.v1');
+  assert.deepEqual(SYSTEMS.map((s) => s.startOwner), ['aegis', 'neutral', 'crimson']);
+  assert.deepEqual(SYSTEMS.map((s) => s.strongholds.length), [6, 3, 7]);
+  assert.equal(SYSTEMS[1].tagline, 'THE CONSTANT BATTLEFIELD');
+  assert.ok(SYSTEMS[0].strongholds.includes('GAIA SHIELD'));
+  assert.ok(SYSTEMS[2].strongholds.includes('HIVE SPIRE'));
+  assert.deepEqual(LANES.map((l) => `${l.from}>${l.to}`), ['sol>alpha', 'nidus>alpha']);
+  assert.equal(frontLine(), 'alpha');
+  assert.equal(WAR_STORAGE_KEY, 'voidfront3d.war.v2');
+  assert.equal(OWNERS.neutral.label, 'CONSTANT BATTLEFIELD');
+  assert.equal(ownerInfo('missing').short, 'BATTLEFIELD');
 });
 
-test('victories capture systems and secure the theater; defeats hand systems to Crimson', () => {
+test('the Alpha front is a tug-of-war that never ends', () => {
   const war = createWarState();
-  const first = applyBattleResult(war, 'alpha', 'victory');
-  assert.equal(first.before, 'neutral');
-  assert.equal(first.after, 'aegis');
-  assert.equal(first.changed, true);
-  assert.equal(frontLine(war), 'nidus');
-  assert.equal(warSummary(war).aegis, 2);
+  assert.deepEqual(warSummary(war), {
+    front: 0,
+    leader: 'neutral',
+    aegisShare: 50,
+    crimsonShare: 50,
+    battles: 0,
+    wins: 0,
+    losses: 0,
+    status: 'ongoing',
+    total: 3,
+  });
 
-  const second = applyBattleResult(war, 'nidus', 'victory');
-  assert.equal(second.after, 'aegis');
-  assert.equal(second.summary.status, 'victory');
-  assert.equal(frontLine(war), null);
+  const win = applyBattleResult(war, 'alpha', 'victory');
+  assert.equal(win.before, 0);
+  assert.equal(win.after, FRONT_STEP);
+  assert.equal(win.delta, FRONT_STEP);
+  assert.equal(win.summary.leader, 'aegis');
+  assert.equal(win.summary.aegisShare, 56);
+  assert.equal(win.summary.status, 'ongoing');
 
-  const lost = applyBattleResult(war, 'sol', 'defeat');
-  assert.equal(lost.before, 'aegis');
-  assert.equal(lost.after, 'crimson');
-  assert.equal(lost.summary.status, 'ongoing');
-  assert.equal(frontLine(war), 'sol');
-  assert.equal(war.battles, 3);
-  assert.equal(war.wins, 2);
+  const loss = applyBattleResult(war, 'alpha', 'defeat');
+  assert.equal(loss.before, 12);
+  assert.equal(loss.after, 0);
+  assert.equal(loss.delta, -FRONT_STEP);
+  assert.equal(loss.summary.leader, 'neutral');
+  assert.equal(war.battles, 2);
+  assert.equal(war.wins, 1);
   assert.equal(war.losses, 1);
+  assert.equal(war.history.length, 2);
+  assert.deepEqual(war.history[0], { systemId: 'alpha', result: 'victory', before: 0, after: 12, delta: 12 });
+
+  const draw = applyBattleResult(war, 'alpha', 'draw');
+  assert.equal(draw.delta, 0);
+  assert.equal(war.battles, 3);
+  assert.equal(war.wins, 1);
+  assert.equal(war.losses, 1);
+  assert.equal(war.front, 0);
 });
 
-test('losing contested or held systems can end the war for Crimson', () => {
+test('front momentum caps at +/-100 and only Alpha Centauri can be fought over', () => {
   const war = createWarState();
-  applyBattleResult(war, 'alpha', 'defeat');
-  assert.equal(ownerOf(war, 'alpha'), 'crimson');
-  assert.equal(frontLine(war), 'alpha');
-  applyBattleResult(war, 'sol', 'defeat');
-  const summary = warSummary(war);
-  assert.equal(summary.crimson, 3);
-  assert.equal(summary.status, 'defeat');
-  assert.equal(frontLine(war), 'sol');
+  for (let i = 0; i < 12; i++) applyBattleResult(war, 'alpha', 'victory');
+  assert.equal(war.front, FRONT_MAX);
+  assert.equal(warSummary(war).aegisShare, 100);
+  assert.equal(warSummary(war).crimsonShare, 0);
+  const capped = applyBattleResult(war, 'alpha', 'victory');
+  assert.equal(capped.after, FRONT_MAX);
+  assert.equal(capped.delta, 0);
+  assert.equal(war.battles, 13);
+  for (let i = 0; i < 25; i++) applyBattleResult(war, 'alpha', 'defeat');
+  assert.equal(war.front, -FRONT_MAX);
+  assert.equal(warSummary(war).leader, 'crimson');
+  assert.equal(warSummary(war).crimsonShare, 100);
+  assert.equal(warSummary(war).status, 'ongoing');
+  assert.throws(() => applyBattleResult(war, 'sol', 'victory'), /Alpha Centauri/);
+  assert.throws(() => applyBattleResult(war, 'nidus', 'defeat'), /Alpha Centauri/);
+  assert.throws(() => applyBattleResult(war, 'unknown', 'victory'), /Alpha Centauri/);
 });
 
-test('war state serializes, hydrates, and rejects tampered owners', () => {
+test('war state serializes, hydrates, and clamps tampered payloads', () => {
   const war = createWarState();
   applyBattleResult(war, 'alpha', 'victory');
-  applyBattleResult(war, 'nidus', 'defeat');
+  applyBattleResult(war, 'alpha', 'defeat');
+  applyBattleResult(war, 'alpha', 'victory');
   const round = hydrateWarState(serializeWarState(war));
-  assert.equal(ownerOf(round, 'sol'), 'aegis');
-  assert.equal(ownerOf(round, 'alpha'), 'aegis');
-  assert.equal(ownerOf(round, 'nidus'), 'crimson');
-  assert.equal(round.battles, 2);
-  assert.equal(round.wins, 1);
+  assert.equal(round.front, 12);
+  assert.equal(round.battles, 3);
+  assert.equal(round.wins, 2);
   assert.equal(round.losses, 1);
-  assert.equal(round.history.length, 2);
-  const bad = normalizeWarState({ systems: { sol: { owner: 'pirates' }, alpha: { owner: 'crimson' } }, battles: -4 });
-  assert.equal(ownerOf(bad, 'sol'), 'aegis');
-  assert.equal(ownerOf(bad, 'alpha'), 'crimson');
-  assert.equal(ownerOf(bad, 'nidus'), 'crimson');
-  assert.equal(bad.battles, 0);
-  assert.equal(ownerOf(hydrateWarState('not json'), 'alpha'), 'neutral');
+  assert.equal(round.history.length, 3);
+  assert.equal(warSummary(round).leader, 'aegis');
+
+  const tampered = normalizeWarState({ front: 9999, battles: -4, wins: 'x', history: [{ result: 'victory', before: 0, after: 99, delta: 99 }] });
+  assert.equal(tampered.front, FRONT_MAX);
+  assert.equal(tampered.battles, 0);
+  assert.equal(tampered.wins, 0);
+  assert.equal(tampered.history.length, 1);
+  assert.equal(tampered.history[0].systemId, 'alpha');
+  assert.equal(tampered.history[0].delta, 99);
+
+  assert.equal(hydrateWarState('not json').front, 0);
+  assert.equal(hydrateWarState(JSON.stringify({ version: 1, war: { front: 50 } })).front, 0);
+  assert.deepEqual(hydrateWarState(serializeWarState(createWarState())), createWarState());
 });

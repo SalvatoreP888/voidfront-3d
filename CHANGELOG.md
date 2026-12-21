@@ -2,6 +2,19 @@
 
 All notable changes to Voidfront 3D are recorded here.
 
+## 0.4.0 — 2026-12-20
+
+The Constant Battlefield — massive scale refit.
+
+- **Alpha Centauri is the permanent battlefield:** Sol and Nidus are fixed homeworlds. Alpha can never be captured or flip; every battle shifts a tug-of-war front by ±12 momentum (0–100% per side, ±100 cap), and the war never ends. Only `WARP INTO ALPHA CENTAURI` is deployable. `RESET WAR` clears momentum/ledger; state persists under `voidfront3d.war.v2`.
+- **War map refit:** header momentum meter with split Aegis/Crimson front bar, homeworld cards with `WAR CONVOYS → ALPHA CENTAURI` flow tags, highlighted `PERPETUAL WAR` battlefield card with battle ledger and gradient CTA, inward corridor footer `SOL → ALPHA CENTAURI ← NIDUS`, updated per-system 3D labels, split Alpha war arcs + flak flashes + 8 clashing pickets, both convoy corridors pointing into Alpha.
+- **Massive armadas:** roster expanded to **40 capitals per side** — 5 Sovereigns, 10 Bulwarks, 25 Lancers — with 160 instanced escorts per side. **Five reserve convoys per side**, 8 ships each (1S/2B/5L), warp in at 33/26/19/12/6 living ships: maximum 80 capitals + 160 escorts per side (160 capitals, 320 escorts total).
+- **Long-range warfare:** weapon ranges raised to 1,000 / 1,400 / 1,900 world units (optimal 800/1,120/1,520), order radius and clamps expanded (`VISUAL_SCALE = 14`, `SPACE_RADIUS = 2400`, `MAX_SHIP_RADIUS = 2050`), movement speeds and projectile speeds tuned for stand-off fleet gunnery. First salvos open across a 700+ unit gap.
+- **Warp-in from both home systems:** every ship now flies a quadratic Bézier warp corridor from off-screen home entry through its flank rift aperture (world x = ±1030) and fans into formation. Larger lower persistent rifts, per-ship warp stretch/wake, curved fan-out streams, lancers arriving first; five reinforcement convoys boost the home rift and stream through the same gate.
+- **New scale hierarchy + rendering:** class model scales ×1.24 / ×1.48 / ×1.98; FleetView fully instanced (merged role meshes per class/team + instanced plumes/cores, capacities 12/24/56) with instanced selection markers, billboard health bars (viewport-culled), and four instanced 420-slot projectile buckets rendered as tapered additive spindle bolts with per-shot variation. Swarm raised to 160/side in two draw calls.
+- **Combat/visual polish:** closer battle camera `(0, 1180, 1530)` with diagonal fleet echelon, gas giant moved up/out of the firing corridor to `(1450, -700, -2550)`, brighter copper/steel hulls with low emissive lift, layered clustered additive fire chunks + flash + shockwave explosions, larger debris, fewer/crisper colored tracers, larger persistent arrival portals for capitals only.
+- **QA/docs:** 12 Node tests (40v40 and long-range firing, gate-thread warps, 5-wave/160-ship battle, constant-battlefield momentum caps and Alpha-only rule, codec). `scripts/verify.mjs` rewritten for the new flow and passing with 0 browser errors (theater → warp straddle → arrival → mouse select/group/focus/move → live explosion → reinforcement → outcome/momentum → after-map → reload persistence → reset → restart/back → mobile). Docs screenshots refreshed; old Sol/Nidus theme images removed.
+
 ## 0.3.0 — 2026-12-20
 
 Three-system war, warp-in armadas and reserve waves.

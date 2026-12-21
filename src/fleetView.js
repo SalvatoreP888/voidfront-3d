@@ -1,9 +1,15 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { createShipModel } from './models.js';
-import { SHIP_CLASSES, TEAM_COLOR, VISUAL_SCALE, wrapAngle } from './sim.js';
+import { createShipModel, teamMaterials } from './models.js';
+import { SHIP_CLASSES, TEAM_COLOR, VISUAL_SCALE } from './sim.js';
 
-const hitMaterial = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false });
+const ZERO_MATRIX = new THREE.Matrix4().makeScale(0.0001, 0.0001, 0.0001).setPosition(0, -9999, 0);
+const PICK_Y = 30;
+const CLASS_SCALE = { sovereign: VISUAL_SCALE * 1.98, bulwark: VISUAL_SCALE * 1.48, lancer: VISUAL_SCALE * 1.24 };
+const PICK_RADIUS = { sovereign: 190, bulwark: 118, lancer: 70 };
+const ROLE_KEYS = ['hull', 'plate', 'dark', 'accent', 'glow'];
+const CAPACITY = { sovereign: 12, bulwark: 24, lancer: 56 };
+const PICK_HEIGHT = 0.6;
 
 function makeRadialTexture(stops, size = 128) {
   const canvas = document.createElement('canvas');
@@ -18,15 +24,20 @@ function makeRadialTexture(stops, size = 128) {
   return texture;
 }
 
-function segmentRingGeometry(inner, outer, segments = 4, gap = 0.42) {
+function markerGeometry() {
   const parts = [];
-  const step = (Math.PI * 2) / segments;
-  for (let i = 0; i < segments; i++) {
-    const arc = step - gap;
-    const g = new THREE.RingGeometry(inner, outer, 18, 1, i * step + gap * 0.5, arc);
-    g.rotateX(-Math.PI / 2);
-    parts.push(g);
-  }
+  const addRing = (inner, outer, segments, gap) => {
+    const step = (Math.PI * 2) / segments;
+    for (let i = 0; i < segments; i++) {
+      const gapRad = gap / inner;
+      const arc = step - gapRad;
+      const g = new THREE.RingGeometry(inner, outer, 10, 1, i * step + gapRad * 0.5, arc);
+      g.rotateX(-Math.PI / 2);
+      parts.push(g);
+    }
+  };
+  addRing(0.86, 1.0, 4, 0.47);
+  addRing(0.62, 0.665, 4, 0.3);
   return mergeGeometries(parts, false);
 }
 
@@ -47,51 +58,64 @@ function cornerBracketGeometry(size = 0.94, arm = 0.3, thick = 0.06) {
   return mergeGeometries(parts, false);
 }
 
-function billboardBar(width, color) {
-  const group = new THREE.Group();
-  const outlineGeo = new THREE.PlaneGeometry(width + 0.9, 1.14);
-  const outlineMat = new THREE.MeshBasicMaterial({
-    color,
-    transparent: true,
-    opacity: 0.88,
-    depthTest: false,
-    depthWrite: false,
-    toneMapped: false,
-  });
-  const outline = new THREE.Mesh(outlineGeo, outlineMat);
-  outline.renderOrder = 20;
-  group.add(outline);
+function cleanGeometry(source) {
+  let g = source.index ? source.toNonIndexed() : source.clone();
+  for (const key of Object.keys(g.attributes)) {
+    if (key !== 'position' && key !== 'normal') g.deleteAttribute(key);
+  }
+  return g;
+}
 
-  const bgGeo = new THREE.PlaneGeometry(width + 0.42, 0.8);
-  const bgMat = new THREE.MeshBasicMaterial({
-    color: '#020910',
-    transparent: true,
-    opacity: 0.96,
-    depthTest: false,
-    depthWrite: false,
-    toneMapped: false,
+// Bake one representative model per class/team into merged world-scale geometries.
+function bakeShip(classKey, team) {
+  const model = createShipModel({ id: 1, team, classKey });
+  model.updateMatrixWorld(true);
+  const mats = teamMaterials(team);
+  const roleParts = { hull: [], plate: [], dark: [], accent: [], glow: [] };
+  const plumeOuter = [];
+  const plumeCore = [];
+  const ms = CLASS_SCALE[classKey];
+  const scaleM = new THREE.Matrix4().makeScale(ms, ms, ms);
+  const tmp = new THREE.Matrix4();
+  model.traverse((obj) => {
+    if (!obj.isMesh) return;
+    if (obj.userData?.pickProxy || obj.material.colorWrite === false) return;
+    let target = null;
+    let role = null;
+    for (const key of ROLE_KEYS) {
+      if (obj.material === mats[key]) {
+        role = key;
+        break;
+      }
+    }
+    if (role) target = roleParts[role];
+    else if (obj.material === mats.engine) target = plumeOuter;
+    else if (obj.material === mats.engineCore) target = plumeCore;
+    if (!target) return;
+    tmp.multiplyMatrices(scaleM, obj.matrixWorld);
+    const g = cleanGeometry(obj.geometry);
+    g.applyMatrix4(tmp);
+    target.push(g);
   });
-  const bg = new THREE.Mesh(bgGeo, bgMat);
-  bg.position.z = 0.006;
-  bg.renderOrder = 21;
-  group.add(bg);
+  const merged = {};
+  for (const key of ROLE_KEYS) {
+    merged[key] = roleParts[key].length ? mergeGeometries(roleParts[key], false) : null;
+  }
+  merged.plumeOuter = plumeOuter.length ? mergeGeometries(plumeOuter, false) : null;
+  merged.plumeCore = plumeCore.length ? mergeGeometries(plumeCore, false) : null;
+  return merged;
+}
 
-  const fillGeo = new THREE.PlaneGeometry(width, 0.56);
-  fillGeo.translate(width / 2, 0, 0);
-  const fillMat = new THREE.MeshBasicMaterial({
-    color,
-    transparent: true,
-    opacity: 1,
-    depthTest: false,
-    depthWrite: false,
-    toneMapped: false,
-  });
-  const fill = new THREE.Mesh(fillGeo, fillMat);
-  fill.position.x = -width / 2;
-  fill.position.z = 0.012;
-  fill.renderOrder = 22;
-  group.add(fill);
-  return { group, fill, fillMat, outlineMat };
+function zeroInstance(mesh, index) {
+  mesh.setMatrixAt(index, ZERO_MATRIX);
+}
+
+function hideInstanced(mesh, index) {
+  mesh.setMatrixAt(index, ZERO_MATRIX);
+  if (mesh.instanceColor) {
+    mesh.setColorAt(index, new THREE.Color(0, 0, 0));
+    mesh.instanceColor.needsUpdate = true;
+  }
 }
 
 export class FleetView {
@@ -99,38 +123,127 @@ export class FleetView {
     this.scene = scene;
     this.camera = camera;
     this.root = new THREE.Group();
-    this.root.name = 'fleets';
-    this.root.scale.setScalar(VISUAL_SCALE);
+    this.root.name = 'armada';
     scene.add(this.root);
     this.markerRoot = new THREE.Group();
     this.markerRoot.name = 'markers';
-    this.markerRoot.scale.setScalar(VISUAL_SCALE);
     scene.add(this.markerRoot);
     this.healthRoot = new THREE.Group();
     this.healthRoot.name = 'health-bars';
-    this.healthRoot.scale.setScalar(VISUAL_SCALE);
     scene.add(this.healthRoot);
     this.projectileRoot = new THREE.Group();
     this.projectileRoot.name = 'projectiles';
-    this.projectileRoot.scale.setScalar(VISUAL_SCALE);
     scene.add(this.projectileRoot);
 
     this.shipViews = new Map();
-    this.projectileViews = new Map();
-    this.projectilePools = new Map();
+    this.buckets = new Map();
     this.pickTargets = [];
     this.glowTexture = makeRadialTexture([
-      [0, 'rgba(255, 255, 255, 0.95)'],
-      [0.25, 'rgba(255, 255, 255, 0.65)'],
-      [0.6, 'rgba(255, 255, 255, 0.16)'],
+      [0, 'rgba(255, 255, 255, 0.98)'],
+      [0.22, 'rgba(255, 255, 255, 0.7)'],
+      [0.58, 'rgba(255, 255, 255, 0.17)'],
       [1, 'rgba(255, 255, 255, 0)'],
     ]);
+    this.tmpObject = new THREE.Object3D();
+    this.tmpColor = new THREE.Color();
+    this.tmpMatrix = new THREE.Matrix4();
+    this.tmpVec = new THREE.Vector3();
+    this.rightVec = new THREE.Vector3();
 
-    // Selection brackets — segmented arcs floating in space, no base markers.
-    this.markerGeometry = segmentRingGeometry(0.84, 0.925, 4, 0.56);
-    this.markerGeometry2 = segmentRingGeometry(0.7, 0.735, 4, 1.02);
+    this.buildBuckets();
+    this.buildMarkerPool();
+    this.buildTargetPulse();
+    this.buildBarPool();
+    this.buildProjectileBuckets();
+  }
 
-    // Persistent target-lock brackets — corner chevrons instead of a circle.
+  buildBuckets() {
+    for (const team of [0, 1]) {
+      const mats = teamMaterials(team);
+      for (const classKey of ['sovereign', 'bulwark', 'lancer']) {
+        const cap = CAPACITY[classKey];
+        const baked = bakeShip(classKey, team);
+        const meshes = {};
+        for (const role of ROLE_KEYS) {
+          if (!baked[role]) continue;
+          const mesh = new THREE.InstancedMesh(baked[role], mats[role], cap);
+          mesh.frustumCulled = false;
+          mesh.castShadow = false;
+          for (let i = 0; i < cap; i++) zeroInstance(mesh, i);
+          mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+          mesh.instanceMatrix.needsUpdate = true;
+          mesh.name = `${team}:${classKey}:${role}`;
+          this.root.add(mesh);
+          meshes[role] = mesh;
+        }
+        const plumeMat = new THREE.MeshBasicMaterial({
+          color: new THREE.Color(TEAM_COLOR[team]).lerp(new THREE.Color('#ffffff'), 0.12).multiplyScalar(1.25),
+          transparent: true,
+          opacity: 0.52,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+          toneMapped: false,
+        });
+        const coreMat = new THREE.MeshBasicMaterial({
+          color: team === 0 ? '#d6fbff' : '#ffe2c8',
+          transparent: true,
+          opacity: 0.62,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+          toneMapped: false,
+        });
+        const plumeMesh = new THREE.InstancedMesh(baked.plumeOuter, plumeMat, cap);
+        const coreMesh = new THREE.InstancedMesh(baked.plumeCore, coreMat, cap);
+        for (const mesh of [plumeMesh, coreMesh]) {
+          mesh.frustumCulled = false;
+          for (let i = 0; i < cap; i++) zeroInstance(mesh, i);
+          mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+          mesh.instanceMatrix.needsUpdate = true;
+          mesh.renderOrder = 4;
+          this.root.add(mesh);
+        }
+        plumeMesh.name = `${team}:${classKey}:plume`;
+        coreMesh.name = `${team}:${classKey}:plume-core`;
+        this.buckets.set(`${team}:${classKey}`, {
+          team,
+          classKey,
+          capacity: cap,
+          used: 0,
+          slotViews: [],
+          meshes,
+          plumeMesh,
+          coreMesh,
+          plumeMat,
+          coreMat,
+        });
+      }
+    }
+  }
+
+  buildMarkerPool() {
+    this.markerCapacity = 160;
+    const mat = new THREE.MeshBasicMaterial({
+      color: '#ffffff',
+      transparent: true,
+      opacity: 0.92,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      toneMapped: false,
+    });
+    this.markers = new THREE.InstancedMesh(markerGeometry(), mat, this.markerCapacity);
+    this.markers.frustumCulled = false;
+    this.markers.renderOrder = 24;
+    this.markers.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    for (let i = 0; i < this.markerCapacity; i++) hideInstanced(this.markers, i);
+    this.markers.instanceMatrix.needsUpdate = true;
+    this.markersPrev = 0;
+    this.markerRoot.add(this.markers);
+  }
+
+  buildTargetPulse() {
     this.targetPulse = new THREE.Group();
     const bracketMat = new THREE.MeshBasicMaterial({
       color: '#ffe08a',
@@ -164,291 +277,298 @@ export class FleetView {
     crossA.renderOrder = 25;
     crossB.renderOrder = 25;
     this.targetPulse.add(brackets, crossA, crossB);
-    this.targetPulseMats = { bracketMat, crossMat };
     this.targetPulse.visible = false;
+    this.targetPulseMats = { bracketMat, crossMat };
     this.markerRoot.add(this.targetPulse);
   }
 
+  buildBarPool() {
+    this.barCapacity = 240;
+    const makeMat = (opacity) => new THREE.MeshBasicMaterial({
+      color: '#ffffff',
+      transparent: true,
+      opacity,
+      depthTest: false,
+      depthWrite: false,
+      toneMapped: false,
+    });
+    const edge = 1;
+    this.barOutline = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), makeMat(0.92), this.barCapacity);
+    this.barBg = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), makeMat(0.95), this.barCapacity);
+    this.barFill = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).translate(0.5, 0, 0), makeMat(1), this.barCapacity);
+    this.barOutline.material.color.set('#ffffff');
+    this.barBg.material.color.set('#020910');
+    this.barFill.material.color.set('#ffffff');
+    const layer = (mesh, order) => {
+      mesh.frustumCulled = false;
+      mesh.renderOrder = order;
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      for (let i = 0; i < this.barCapacity; i++) hideInstanced(mesh, i);
+      mesh.instanceMatrix.needsUpdate = true;
+      this.healthRoot.add(mesh);
+    };
+    layer(this.barOutline, 20);
+    layer(this.barBg, 21);
+    layer(this.barFill, 22);
+    this.barsPrev = 0;
+    void edge;
+  }
+
+  buildProjectileBuckets() {
+    this.projectileBuckets = new Map();
+    const boltPulse = new THREE.OctahedronGeometry(1, 0);
+    boltPulse.scale(1, 1, 0.55);
+    const boltPlasma = new THREE.OctahedronGeometry(1, 0);
+    boltPlasma.scale(1, 1, 0.55);
+    const haloGeo = new THREE.PlaneGeometry(1, 1);
+    for (const team of [0, 1]) {
+      for (const kind of ['pulse', 'plasma']) {
+        const cap = 420;
+        const boltMat = new THREE.MeshBasicMaterial({
+          color: new THREE.Color(TEAM_COLOR[team]).lerp(new THREE.Color('#ffffff'), 0.2).multiplyScalar(1.0),
+          transparent: true,
+          opacity: 0.64,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          toneMapped: false,
+        });
+        const glowMat = new THREE.MeshBasicMaterial({
+          map: this.glowTexture,
+          color: new THREE.Color(TEAM_COLOR[team]).lerp(new THREE.Color('#ffffff'), 0.04).multiplyScalar(1.02),
+          transparent: true,
+          opacity: 0.42,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          depthTest: true,
+          toneMapped: false,
+        });
+        const bolt = new THREE.InstancedMesh(kind === 'pulse' ? boltPulse : boltPlasma, boltMat, cap);
+        const glow = new THREE.InstancedMesh(haloGeo, glowMat, cap);
+        for (const mesh of [bolt, glow]) {
+          mesh.frustumCulled = false;
+          mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+          for (let i = 0; i < cap; i++) zeroInstance(mesh, i);
+          mesh.instanceMatrix.needsUpdate = true;
+          mesh.renderOrder = 5;
+          this.projectileRoot.add(mesh);
+        }
+        bolt.renderOrder = 6;
+        glow.renderOrder = 5;
+        this.projectileBuckets.set(`${team}:${kind}`, { cap, used: 0, prev: 0, bolt, glow });
+      }
+    }
+  }
+
   reset() {
-    for (const view of this.shipViews.values()) {
-      view.model.visible = false;
-      view.bar.group.visible = false;
-      view.marker.visible = false;
-      view.dead = false;
-      view.spawn = 1;
-      view.recoil = 0;
-      view.turretAim.fill(0);
+    for (const bucket of this.buckets.values()) {
+      bucket.used = 0;
+      bucket.slotViews = [];
+      const all = [...Object.values(bucket.meshes), bucket.plumeMesh, bucket.coreMesh];
+      for (const mesh of all) {
+        for (let i = 0; i < bucket.capacity; i++) zeroInstance(mesh, i);
+        mesh.instanceMatrix.needsUpdate = true;
+      }
     }
-    for (const mesh of this.projectileViews.values()) {
-      mesh.visible = false;
-      this.projectileRoot.remove(mesh);
-      const pool = this.projectilePools.get(mesh.userData.poolKey);
-      if (pool) pool.free.push(mesh);
+    for (let i = 0; i < this.markerCapacity; i++) hideInstanced(this.markers, i);
+    this.markers.instanceMatrix.needsUpdate = true;
+    this.markersPrev = 0;
+    for (const mesh of [this.barOutline, this.barBg, this.barFill]) {
+      for (let i = 0; i < this.barCapacity; i++) hideInstanced(mesh, i);
+      mesh.instanceMatrix.needsUpdate = true;
     }
-    this.projectileViews.clear();
+    this.barsPrev = 0;
+    for (const bucket of this.projectileBuckets.values()) {
+      for (const mesh of [bucket.bolt, bucket.glow]) {
+        for (let i = 0; i < bucket.cap; i++) zeroInstance(mesh, i);
+        mesh.instanceMatrix.needsUpdate = true;
+      }
+      bucket.used = 0;
+      bucket.prev = 0;
+    }
+    this.shipViews.clear();
     this.targetPulse.visible = false;
-    this.pickTargets = [...this.shipViews.values()].map((v) => v.hitProxy);
   }
 
   ensureShipView(ship) {
     let view = this.shipViews.get(ship.id);
     if (view) return view;
+    const bucket = this.buckets.get(`${ship.team}:${ship.classKey}`);
+    if (!bucket || bucket.used >= bucket.capacity) return null;
     const cls = SHIP_CLASSES[ship.classKey];
-    const localRadius = cls.radius / VISUAL_SCALE;
-    const model = createShipModel(ship);
-    model.rotation.order = 'YXZ';
-    this.root.add(model);
-    const hitProxy = model.userData.hitProxy;
-    hitProxy.material = hitMaterial;
-    hitProxy.updateMatrixWorld(true);
-
-    const markerMat = new THREE.MeshBasicMaterial({
-      color: TEAM_COLOR[ship.team],
-      transparent: true,
-      opacity: 0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      toneMapped: false,
-    });
-    const marker = new THREE.Mesh(this.markerGeometry, markerMat);
-    marker.position.y = 0.08;
-    marker.renderOrder = 24;
-    marker.visible = false;
-    this.markerRoot.add(marker);
-    const markerInner = new THREE.Mesh(this.markerGeometry2, markerMat);
-    markerInner.position.y = 0.01;
-    markerInner.renderOrder = 24;
-    marker.add(markerInner);
-
-    const bar = billboardBar(cls.barWidth, TEAM_COLOR[ship.team]);
-    bar.group.visible = false;
-    this.healthRoot.add(bar.group);
-
+    const slot = bucket.used++;
     view = {
       shipId: ship.id,
       team: ship.team,
       classKey: ship.classKey,
-      radius: localRadius,
-      model,
-      hitProxy,
-      marker,
-      markerMat,
-      markerBase: localRadius * 1.24,
-      bar,
-      barWidth: cls.barWidth,
-      barHeight: cls.height * 0.8 + 0.6,
-      lift: (((ship.id * 7) % 5) - 2) * 0.42,
-      dead: false,
-      spawn: 1,
-      recoil: 0,
-      turretAim: model.userData.turrets.map(() => 0),
+      slot,
+      bucket,
+      radius: PICK_RADIUS[ship.classKey] || cls.radius * 1.35,
+      height: cls.height * CLASS_SCALE[ship.classKey],
+      barW: cls.barWidth * 8.2,
+      lift: (((ship.id * 7) % 5) - 2) * 9.5,
       bobPhase: ship.id * 1.37,
+      hidden: true,
+      dead: false,
+      visible: true,
+      warping: true,
+      warpProgress: 0,
+      x: ship.x,
+      z: ship.z,
+      y: 0,
     };
+    bucket.slotViews[slot] = view;
     this.shipViews.set(ship.id, view);
-    this.pickTargets.push(hitProxy);
     return view;
   }
 
-  handleEvent(evt) {
-    if (evt.type === 'fire' || evt.type === 'beam') {
-      const view = this.shipViews.get(evt.sourceId);
-      if (view) view.recoil = 1;
+  hideView(view) {
+    const { bucket, slot } = view;
+    for (const mesh of [...Object.values(bucket.meshes), bucket.plumeMesh, bucket.coreMesh]) {
+      mesh.setMatrixAt(slot, ZERO_MATRIX);
+      mesh.instanceMatrix.needsUpdate = true;
     }
+    view.hidden = true;
+    view.visible = false;
   }
 
-  syncProjectiles(sim, time) {
-    const inv = 1 / VISUAL_SCALE;
-    const aliveIds = new Set();
-    for (const proj of sim.projectiles) {
-      aliveIds.add(proj.id);
-      let mesh = this.projectileViews.get(proj.id);
-      if (!mesh) {
-        mesh = this.acquireProjectileMesh(proj.team, proj.kind);
-        mesh.visible = true;
-        this.projectileRoot.add(mesh);
-        this.projectileViews.set(proj.id, mesh);
-      }
-      mesh.position.set(proj.x * inv, 1.48, proj.z * inv);
-      mesh.rotation.y = Math.atan2(proj.vx, proj.vz);
-      const pulse = 1 + 0.09 * Math.sin(time * 18 + proj.id * 1.7);
-      mesh.scale.setScalar(pulse);
-    }
-    for (const [id, mesh] of this.projectileViews) {
-      if (!aliveIds.has(id)) {
-        mesh.visible = false;
-        this.projectileRoot.remove(mesh);
-        const pool = this.projectilePools.get(mesh.userData.poolKey);
-        if (pool) pool.free.push(mesh);
-        this.projectileViews.delete(id);
-      }
-    }
-  }
-
-  acquireProjectileMesh(team, kind) {
-    const key = `${team}:${kind}`;
-    let pool = this.projectilePools.get(key);
-    if (!pool) {
-      const geometry = (kind === 'plasma'
-        ? new THREE.CylinderGeometry(0.34, 0.28, 2.9, 6)
-        : new THREE.CylinderGeometry(0.13, 0.13, 3.3, 5)
-      ).rotateX(Math.PI / 2);
-      const material = new THREE.MeshBasicMaterial({
-        color: new THREE.Color(TEAM_COLOR[team]).lerp(new THREE.Color('#ffffff'), 0.42).multiplyScalar(1.55),
-        transparent: true,
-        opacity: 0.96,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        toneMapped: false,
-      });
-      const glowMaterial = new THREE.SpriteMaterial({
-        map: this.glowTexture,
-        color: new THREE.Color(TEAM_COLOR[team]).lerp(new THREE.Color('#ffffff'), 0.12).multiplyScalar(1.25),
-        transparent: true,
-        opacity: 0.56,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        toneMapped: false,
-      });
-      pool = { free: [], geometry, material, glowMaterial, kind };
-      this.projectilePools.set(key, pool);
-    }
-    const existing = pool.free.pop();
-    if (existing) return existing;
-    const group = new THREE.Group();
-    const core = new THREE.Mesh(pool.geometry, pool.material);
-    core.frustumCulled = false;
-    const glow = new THREE.Sprite(pool.glowMaterial);
-    const glowSize = kind === 'plasma' ? 4.2 : 2.7;
-    glow.scale.set(glowSize, glowSize, 1);
-    glow.frustumCulled = false;
-    group.add(core, glow);
-    group.userData = { poolKey: key, core, glow };
-    return group;
+  writeShipMatrix(view, matrix) {
+    const { bucket, slot } = view;
+    for (const mesh of Object.values(bucket.meshes)) mesh.setMatrixAt(slot, matrix);
   }
 
   sync(sim, events, dt, time, selectedIds, inspectedId, hoverId) {
-    const inv = 1 / VISUAL_SCALE;
+    const camera = this.camera;
     const focusTargets = new Set();
     for (const id of selectedIds) {
       const ship = sim.shipById(id);
       if (ship && ship.alive && ship.focusId) focusTargets.add(ship.focusId);
     }
     let singleTargetId = null;
+    const dummy = this.tmpObject;
+    let damaged = false;
 
     for (const ship of sim.ships) {
       const view = this.ensureShipView(ship);
+      if (!view) continue;
       if (!ship.alive) {
         if (!view.dead) {
           view.dead = true;
-          view.model.visible = false;
-          view.bar.group.visible = false;
-          view.marker.visible = false;
+          this.hideView(view);
         }
         continue;
       }
       view.dead = false;
-      const lx = ship.x * inv;
-      const lz = ship.z * inv;
-      const warping = ship.warp > 0;
-      view.spawn = Math.min(1, view.spawn + dt * 2.8);
-      const spawnEase = 1 - Math.pow(1 - view.spawn, 3);
-      const baseScale = 0.98 + spawnEase * 0.16;
-      const warpProgress = warping ? 1 - ship.warp / ship.warpTotal : 1;
-      const appear = warping ? Math.max(0, (warpProgress - 0.45) / 0.55) : 1;
-      const warpEase = 1 - Math.pow(1 - appear, 2.2);
-      const warpScale = 0.2 + 0.8 * warpEase;
-      view.model.visible = !warping || appear > 0.02;
-      const hover = 0.24 + view.lift + Math.sin(time * 0.55 + view.bobPhase) * 0.12;
-      view.model.position.set(lx, hover, lz);
-      view.model.rotation.y = ship.heading;
-      const bank = THREE.MathUtils.clamp(-ship.angularVel * 0.22, -0.2, 0.2);
-      view.model.rotation.z += (bank - view.model.rotation.z) * Math.min(1, 3.2 * dt);
-      view.model.rotation.x = Math.cos(time * 0.5 + view.bobPhase) * 0.014;
-      if (warping) {
-        view.model.scale.set(baseScale * warpScale, baseScale * warpScale, baseScale * warpScale * (1.85 - 0.85 * warpEase));
-      } else {
-        view.model.scale.setScalar(baseScale);
-      }
-
+      view.hidden = false;
       const cls = SHIP_CLASSES[ship.classKey];
-      const speedRatio = Math.hypot(ship.vx, ship.vz) / cls.speed;
-      const userData = view.model.userData;
-      for (const plume of userData.plumes) {
-        plume.outer.visible = !warping;
-        plume.core.visible = !warping;
-      }
-      for (const plume of userData.plumes) {
-        const flicker = 0.5 + 0.5 * Math.sin(time * 27 + plume.phase);
-        const shimmer = 0.5 + 0.5 * Math.sin(time * 12 + plume.phase * 1.7);
-        const stretch = 0.72 + speedRatio * 0.34 + flicker * 0.13 + shimmer * 0.04;
-        const width = 0.86 + flicker * 0.12;
-        plume.outer.scale.set(width, width, stretch);
-        const corePulse = 0.82 + (0.5 + 0.5 * Math.sin(time * 31 + plume.phase * 2.1)) * 0.13;
-        plume.core.scale.set(corePulse, corePulse, stretch * 0.82);
-      }
-
+      const warping = ship.warp > 0;
+      const warpProgress = warping ? 1 - ship.warp / ship.warpTotal : 1;
+      view.warping = warping;
+      view.warpProgress = warpProgress;
+      view.x = ship.x;
+      view.z = ship.z;
+      view.visible = !warping || warpProgress > 0.03;
+      const h = ((ship.id * 2654435761) >>> 0) / 4294967296;
+      const hover = 4 + view.lift + Math.sin(time * 0.55 + view.bobPhase) * 1.8;
+      let y = hover;
+      let heading = ship.heading;
+      let pitch = Math.cos(time * 0.5 + view.bobPhase) * 0.016;
+      let bank = THREE.MathUtils.clamp(-ship.angularVel * 0.26, -0.2, 0.2);
+      let sx = 1;
+      let sy = 1;
+      let sz = 1;
+      let warpStreak = 0;
       if (warping) {
-        view.marker.visible = false;
-        view.bar.group.visible = false;
-        continue;
+        const settle = 1 - Math.pow(1 - warpProgress, 1.8);
+        const appear = Math.min(1, warpProgress * 5.0);
+        warpStreak = Math.sin(Math.min(1, warpProgress * 1.04) * Math.PI);
+        sx = appear * (0.82 + 0.18 * settle);
+        sy = appear * (0.62 + 0.38 * settle);
+        sz = appear * (0.88 + 1.1 * warpStreak * (0.5 + h * 0.5));
+        y = 8 + view.lift + Math.sin(warpProgress * Math.PI) * 5;
+        bank = 0;
+        pitch = 0;
       }
-      const target = ship.targetId ? sim.shipById(ship.targetId) : null;
-      const targetAngle = target ? Math.atan2(target.x - ship.x, target.z - ship.z) : ship.heading;
-      userData.turrets.forEach((turret, index) => {
-        const localDesired = wrapAngle(targetAngle - ship.heading);
-        const current = view.turretAim[index] || 0;
-        const next = current + wrapAngle(localDesired - current) * Math.min(1, 3.2 * dt);
-        turret.group.rotation.y = next;
-        view.turretAim[index] = next;
-        if (turret.baseZ === undefined) turret.baseZ = turret.group.position.z;
-        turret.group.position.z = turret.baseZ - view.recoil * 0.24;
-      });
-      if (view.recoil > 0) view.recoil = Math.max(0, view.recoil - dt * 5.5);
-
-      const selected = selectedIds.has(ship.id);
-      const inspected = inspectedId === ship.id;
-      const hovered = hoverId === ship.id;
-      const focusedHere = focusTargets.has(ship.id);
-      const showMarker = selected || inspected || hovered;
-      view.marker.visible = showMarker;
-      if (showMarker) {
-        view.marker.position.set(lx, 0.08 + view.lift, lz);
-        const pulse = 1 + 0.03 * Math.sin(time * 3.4 + view.bobPhase);
-        const scale = view.markerBase * pulse;
-        view.marker.scale.set(scale, 1, scale);
-        view.marker.rotation.y = time * (selected ? 0.32 : 0.16);
-        if (ship.team === 1) view.markerMat.color.set('#ffb079');
-        else view.markerMat.color.set('#93f2ff');
-        view.markerMat.opacity = selected ? 1.0 : inspected ? 0.9 : 0.6;
-      }
-
-      const showBar =
-        selected ||
-        inspected ||
-        focusedHere ||
-        hovered ||
-        ship.hp < ship.maxHp - 0.01;
-      view.bar.group.visible = showBar;
-      if (showBar) {
-        view.bar.group.position.set(lx, view.barHeight + view.lift, lz);
-        view.bar.group.quaternion.copy(this.camera.quaternion);
-        const ratio = Math.max(0, Math.min(1, ship.hp / ship.maxHp));
-        view.bar.fill.scale.x = Math.max(0.001, ratio);
-        const low = ratio < 0.3;
-        view.bar.fillMat.color.set(low ? '#ff5470' : TEAM_COLOR[ship.team]);
-        view.bar.outlineMat.color.set(TEAM_COLOR[ship.team]);
-      }
-      if (focusedHere) singleTargetId = ship.id;
+      view.y = y;
+      view.appear = !warping;
+      dummy.position.set(ship.x, y, ship.z);
+      dummy.rotation.order = 'YXZ';
+      dummy.rotation.set(pitch, heading, bank);
+      dummy.scale.set(sx, sy, sz);
+      dummy.updateMatrix();
+      const matrix = dummy.matrix;
+      this.writeShipMatrix(view, matrix);
+      // Engine plumes: steady flicker, or huge warp wake while streaking in.
+      dummy.position.set(ship.x, y, ship.z);
+      dummy.rotation.order = 'YXZ';
+      dummy.rotation.set(pitch, heading, bank);
+      const speedRatio = Math.min(1, Math.hypot(ship.vx, ship.vz) / cls.speed);
+      const flicker = 0.5 + 0.5 * Math.sin(time * 27 + view.bobPhase);
+      const pz = warping
+        ? sz * (0.95 + 0.6 * warpStreak)
+        : 0.92 + speedRatio * 0.2 + flicker * 0.08;
+      dummy.scale.set(sx * 1.05, sy * 1.05, pz);
+      dummy.updateMatrix();
+      view.bucket.plumeMesh.setMatrixAt(view.slot, dummy.matrix);
+      dummy.scale.set(sx * 0.86, sy * 0.86, pz * 0.8);
+      dummy.updateMatrix();
+      view.bucket.coreMesh.setMatrixAt(view.slot, dummy.matrix);
+      if (ship.hp < ship.maxHp - 0.01) damaged = true;
     }
 
+    for (const bucket of this.buckets.values()) {
+      for (const mesh of Object.values(bucket.meshes)) mesh.instanceMatrix.needsUpdate = true;
+      bucket.plumeMesh.instanceMatrix.needsUpdate = true;
+      bucket.coreMesh.instanceMatrix.needsUpdate = true;
+    }
+
+    // ---------- Selection / hover markers (instanced) ----------
+    const md = dummy;
+    let mi = 0;
+    const markerColor = this.tmpColor;
+    const addMarker = (ship, brightness, spin) => {
+      if (mi >= this.markerCapacity) return;
+      const view = this.shipViews.get(ship.id);
+      if (!view || !view.visible || view.warping) return;
+      const r = view.radius * 1.38 * (1 + 0.03 * Math.sin(time * 3.4 + view.bobPhase));
+      md.position.set(ship.x, view.y + 3, ship.z);
+      md.rotation.set(0, time * spin, 0);
+      md.scale.set(r, 1, r);
+      md.updateMatrix();
+      this.markers.setMatrixAt(mi, md.matrix);
+      markerColor.set(TEAM_COLOR[ship.team]);
+      markerColor.multiplyScalar(brightness);
+      this.markers.setColorAt(mi, markerColor);
+      mi++;
+    };
+    for (const ship of sim.ships) {
+      if (!ship.alive || !selectedIds.has(ship.id)) continue;
+      addMarker(ship, 1.05, 0.34);
+      if (ship.focusId) focusTargets.add(ship.focusId);
+    }
+    if (inspectedId) {
+      const ship = sim.shipById(inspectedId);
+      if (ship && ship.alive) addMarker(ship, 0.8, 0.18);
+    }
+    if (hoverId) {
+      const ship = sim.shipById(hoverId);
+      if (ship && ship.alive) addMarker(ship, 0.58, 0.16);
+    }
+    for (let i = mi; i < this.markersPrev; i++) hideInstanced(this.markers, i);
+    this.markersPrev = mi;
+    this.markers.instanceMatrix.needsUpdate = true;
+    if (this.markers.instanceColor) this.markers.instanceColor.needsUpdate = true;
+
+    // ---------- Persistent focus reticle ----------
+    for (const id of focusTargets) {
+      if (!singleTargetId) singleTargetId = id;
+    }
     if (singleTargetId) {
-      const targetView = this.shipViews.get(singleTargetId);
       const targetShip = sim.shipById(singleTargetId);
-      if (targetView && targetShip && targetShip.alive) {
+      const tv = this.shipViews.get(singleTargetId);
+      if (targetShip && targetShip.alive && tv && tv.visible && !tv.warping) {
         this.targetPulse.visible = true;
-        this.targetPulse.position.set(targetShip.x * inv, 0.12 + targetView.lift, targetShip.z * inv);
-        const scale = targetView.radius * 1.5 * (1 + 0.035 * Math.sin(time * 4.4));
+        this.targetPulse.position.set(targetShip.x, tv.y + 4, targetShip.z);
+        const scale = tv.radius * 1.72 * (1 + 0.035 * Math.sin(time * 4.4));
         this.targetPulse.scale.set(scale, 1, scale);
         this.targetPulse.rotation.y = 0;
         this.targetPulseMats.bracketMat.opacity = 0.82 + 0.15 * Math.sin(time * 5.4);
@@ -460,6 +580,127 @@ export class FleetView {
       this.targetPulse.visible = false;
     }
 
+    // ---------- Instanced billboard health bars ----------
+    const right = this.rightVec.setFromMatrixColumn(camera.matrixWorld, 0);
+    const camQ = camera.quaternion;
+    const barColor = this.tmpColor;
+    const bd = dummy;
+    let bi = 0;
+    const setBar = (mesh, index) => {
+      bd.updateMatrix();
+      mesh.setMatrixAt(index, bd.matrix);
+    };
+    if (damaged || selectedIds.size || inspectedId || hoverId || focusTargets.size) {
+      for (const ship of sim.ships) {
+        if (!ship.alive) continue;
+        const view = this.shipViews.get(ship.id);
+        if (!view || !view.visible || view.warping) continue;
+        const selected = selectedIds.has(ship.id);
+        const inspected = inspectedId === ship.id;
+        const hovered = hoverId === ship.id;
+        const focused = focusTargets.has(ship.id);
+        const hurt = ship.hp < ship.maxHp - 0.01;
+        if (!(selected || inspected || hovered || focused || hurt)) continue;
+        if (bi >= this.barCapacity) break;
+        const ndc = this.tmpVec.set(ship.x, view.y, ship.z).project(camera);
+        if (ndc.z > 1 || ndc.x < -0.94 || ndc.x > 0.94 || ndc.y < -0.88 || ndc.y > 0.94) continue;
+        const ratio = Math.max(0, Math.min(1, ship.hp / ship.maxHp));
+        const barW = view.barW;
+        const barY = view.y + view.height * 0.55 + 7;
+        bd.quaternion.copy(camQ);
+        bd.position.set(ship.x, barY, ship.z);
+        bd.scale.set(barW + 7, 11.2, 1);
+        setBar(this.barOutline, bi);
+        barColor.set(TEAM_COLOR[ship.team]).multiplyScalar(0.96);
+        this.barOutline.setColorAt(bi, barColor);
+        bd.scale.set(barW + 1.6, 7.2, 1);
+        setBar(this.barBg, bi);
+        const fillW = Math.max(0.01, (barW - 2.4) * ratio);
+        bd.position.set(
+          ship.x - right.x * (barW / 2 - 1.2),
+          barY - right.y * (barW / 2 - 1.2),
+          ship.z - right.z * (barW / 2 - 1.2)
+        );
+        bd.scale.set(fillW, 5.2, 1);
+        setBar(this.barFill, bi);
+        barColor.set(ratio < 0.3 ? '#ff5470' : TEAM_COLOR[ship.team]).multiplyScalar(1.08);
+        this.barFill.setColorAt(bi, barColor);
+        bi++;
+      }
+    }
+    for (let i = bi; i < this.barsPrev; i++) {
+      hideInstanced(this.barOutline, i);
+      hideInstanced(this.barBg, i);
+      hideInstanced(this.barFill, i);
+    }
+    this.barsPrev = bi;
+    for (const mesh of [this.barOutline, this.barBg, this.barFill]) mesh.instanceMatrix.needsUpdate = true;
+    if (this.barOutline.instanceColor) this.barOutline.instanceColor.needsUpdate = true;
+    if (this.barFill.instanceColor) this.barFill.instanceColor.needsUpdate = true;
+
     this.syncProjectiles(sim, time);
+  }
+
+  syncProjectiles(sim, time) {
+    for (const bucket of this.projectileBuckets.values()) bucket.used = 0;
+    const dummy = this.tmpObject;
+    const camQ = this.camera.quaternion;
+    const projY = 34;
+    for (const proj of sim.projectiles) {
+      const bucket = this.projectileBuckets.get(`${proj.team}:${proj.kind}`);
+      if (!bucket || bucket.used >= bucket.cap) continue;
+      const idx = bucket.used++;
+      const pulse = proj.kind === 'pulse';
+      const hv = ((proj.id * 2654435761) >>> 0) / 4294967296;
+      const len = (pulse ? 88 : 128) * (0.72 + hv * 0.52);
+      const thick = (pulse ? 1.3 : 4.0) * (0.82 + hv * 0.34);
+      const glowSize = (pulse ? 13 : 27) * (0.8 + hv * 0.4);
+      const jy = projY + (hv - 0.5) * 11;
+      dummy.quaternion.identity();
+      dummy.position.set(proj.x, jy, proj.z);
+      dummy.rotation.set(0, Math.atan2(proj.vx, proj.vz), 0);
+      dummy.scale.set(thick, thick, len);
+      dummy.updateMatrix();
+      bucket.bolt.setMatrixAt(idx, dummy.matrix);
+      dummy.quaternion.copy(camQ);
+      dummy.position.set(proj.x, jy, proj.z);
+      dummy.scale.set(glowSize, glowSize, 1);
+      dummy.updateMatrix();
+      bucket.glow.setMatrixAt(idx, dummy.matrix);
+    }
+    for (const bucket of this.projectileBuckets.values()) {
+      for (let i = bucket.used; i < bucket.prev; i++) {
+        zeroInstance(bucket.bolt, i);
+        zeroInstance(bucket.glow, i);
+      }
+      bucket.prev = bucket.used;
+      bucket.bolt.instanceMatrix.needsUpdate = true;
+      bucket.glow.instanceMatrix.needsUpdate = true;
+    }
+  }
+
+  handleEvent() {}
+
+  pick(sim, project, clientX, clientY) {
+    let best = null;
+    let bestScore = 1;
+    for (const ship of sim.ships) {
+      if (!ship.alive || ship.warp > 0) continue;
+      const view = this.shipViews.get(ship.id);
+      if (!view || !view.visible) continue;
+      const c = project(ship.x, PICK_Y, ship.z);
+      if (!c.visible) continue;
+      const e = project(ship.x + view.radius, PICK_Y, ship.z);
+      const rx = Math.max(14, Math.hypot(e.x - c.x, e.y - c.y));
+      const ry = rx * PICK_HEIGHT;
+      const dx = (clientX - c.x) / (rx * 1.08);
+      const dy = (clientY - c.y) / (ry * 1.08);
+      const score = dx * dx + dy * dy;
+      if (score <= 1 && score < bestScore) {
+        bestScore = score;
+        best = ship;
+      }
+    }
+    return best;
   }
 }

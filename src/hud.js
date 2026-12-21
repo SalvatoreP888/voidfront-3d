@@ -82,8 +82,8 @@ export class Hud {
     const warping = sim.ships.some((s) => s.alive && s.warp > 0);
     const initialWarping = sim.ships.some((s) => s.alive && s.warp > 0 && !s.reinforcement);
     const sector = system
-      ? `${system.name} · ${initialWarping ? 'WARPING IN' : warping ? 'REINFORCEMENTS INBOUND' : 'FLEET ENGAGEMENT'}`
-      : `OPEN SPACE · RUN ${sim.seed}`;
+      ? `${system.name} · ${initialWarping ? 'WARPING IN FROM SOL & NIDUS' : warping ? 'RESERVE CONVOYS INBOUND' : 'FLEET ENGAGEMENT'}`
+      : `ALPHA CENTAURI · RUN ${sim.seed}`;
     this.setText(this.sectorTag, 'sector', sector);
 
     const totals = [0, 0, 0, 0];
@@ -141,7 +141,7 @@ export class Hud {
       this.selectionCard.innerHTML = `
         <div class="sel-empty">
           <strong>NO SHIPS SELECTED</strong>
-          <p>Left-click a friendly ship to inspect it and its orders. Shift-click to build a task group, then right-click open space to move or right-click an enemy to focus fire. Reserve waves warp in when the line thins.</p>
+          <p>Armadas warp in from Sol and Nidus. Left-click a friendly ship to inspect it; Shift-click to build a task group; right-click open space to move or an enemy to focus fire. Reserve convoys keep warping in as the line thins.</p>
         </div>`;
       return;
     }
@@ -222,29 +222,26 @@ export class Hud {
     if (!outcome) return;
     const victory = outcome.result === 'victory';
     const draw = outcome.result === 'draw';
-    const summary = campaign?.summary;
     this.outcome.classList.remove('hidden');
     this.outcome.classList.toggle('defeat', !victory);
-    if (summary?.status === 'victory') this.outcomeEyebrow.textContent = 'THREE-SYSTEM WAR · THEATER SECURED';
-    else if (summary?.status === 'defeat') this.outcomeEyebrow.textContent = 'THREE-SYSTEM WAR · THEATER LOST';
-    else this.outcomeEyebrow.textContent = 'AFTER-ACTION REPORT';
+    this.outcomeEyebrow.textContent = 'THE CONSTANT BATTLEFIELD · AFTER-ACTION REPORT';
     this.outcomeTitle.textContent = victory ? 'FLEET VICTORY' : draw ? 'MUTUAL ATTRITION' : 'FLEET LOST';
-    const name = campaign?.systemName || 'This system';
     this.outcomeSub.textContent = victory
-      ? `Crimson line broken. ${name} is secured.`
+      ? 'Crimson line broken. Aegis pushes the Alpha front toward Nidus.'
       : draw
-        ? `Both fleets broke off. Control of ${name} is unchanged.`
-        : `Aegis signal lost. ${name} falls to Crimson.`;
+        ? 'Both armadas break off. The Alpha front barely moves.'
+        : 'Aegis line broken. Crimson pushes the Alpha front toward Sol.';
     if (this.outcomeWar) {
-      if (campaign && summary) {
-        let second;
-        if (summary.status === 'victory') second = 'THEATER SECURED — AEGIS HOLDS ALL THREE SYSTEMS';
-        else if (summary.status === 'defeat') second = 'THEATER LOST — CRIMSON HOLDS ALL THREE SYSTEMS';
-        else if (campaign.nextFrontName) second = `NEXT FRONT: ${campaign.nextFrontName}`;
-        else second = '';
-        const verb = victory ? 'SECURED' : draw ? 'STALEMATE' : 'LOST';
-        this.outcomeWar.innerHTML = `<span class="ow-main"><b>${esc(name)}</b> ${verb} · AEGIS CONTROLS <b>${summary.aegis}/${summary.total}</b> SYSTEMS</span>${second ? `<span class="ow-sub">${esc(second)}</span>` : ''}`;
+      if (campaign && campaign.summary) {
+        const sum = campaign.summary;
+        const delta = campaign.resultInfo?.delta ?? 0;
+        const front = sum.front;
+        const leader = front > 0 ? 'AEGIS' : front < 0 ? 'CRIMSON' : 'DEADLOCK';
+        const verb = victory ? 'AEGIS BREAKS THE CRIMSON LINE' : draw ? 'DEADLOCK AT ALPHA CENTAURI' : 'CRIMSON BREAKS THE AEGIS LINE';
+        const frontText = `FRONT ${front > 0 ? '+' : ''}${front} ${leader} · AEGIS ${sum.aegisShare}% vs CRIMSON ${sum.crimsonShare}%`;
+        this.outcomeWar.innerHTML = `<span class="ow-main"><b>ALPHA CENTAURI</b> · ${esc(verb)}</span><span class="ow-sub">${esc(frontText)}</span>`;
         this.outcomeWar.style.display = '';
+        void delta;
       } else {
         this.outcomeWar.style.display = 'none';
       }

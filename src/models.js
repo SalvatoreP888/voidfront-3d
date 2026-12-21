@@ -52,12 +52,13 @@ const materialCache = new Map();
 export function teamMaterials(team) {
   if (materialCache.has(team)) return materialCache.get(team);
   const accent = TEAM_COLOR[team];
-  const hullColor = team === 0 ? '#afc1ca' : '#c18b72';
-  const plateColor = team === 0 ? '#728c9a' : '#8a5748';
-  const darkColor = team === 0 ? '#1a2935' : '#3b2422';
+  const hullColor = team === 0 ? '#b9cdd7' : '#d29a7e';
+  const plateColor = team === 0 ? '#7896a5' : '#9c6449';
+  const darkColor = team === 0 ? '#192a37' : '#2e1819';
+  const glowTint = team === 0 ? '#0a2531' : '#3a1c11';
   const mats = {
-    hull: new THREE.MeshStandardMaterial({ color: hullColor, roughness: 0.52, metalness: team === 0 ? 0.34 : 0.24, flatShading: true }),
-    plate: new THREE.MeshStandardMaterial({ color: plateColor, roughness: 0.55, metalness: 0.45, flatShading: true }),
+    hull: new THREE.MeshStandardMaterial({ color: hullColor, emissive: glowTint, emissiveIntensity: 0.34, roughness: 0.5, metalness: team === 0 ? 0.34 : 0.28, flatShading: true }),
+    plate: new THREE.MeshStandardMaterial({ color: plateColor, emissive: glowTint, emissiveIntensity: 0.28, roughness: 0.55, metalness: 0.45, flatShading: true }),
     dark: new THREE.MeshStandardMaterial({ color: darkColor, roughness: 0.62, metalness: 0.55, flatShading: true }),
     accent: new THREE.MeshStandardMaterial({
       color: accent,

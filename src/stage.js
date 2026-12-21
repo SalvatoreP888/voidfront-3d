@@ -41,7 +41,7 @@ function makeGasGiant() {
   const radius = 950;
   const detail = 3;
   const group = new THREE.Group();
-  group.position.set(1160, -524, -1350);
+  group.position.set(1450, -700, -2550);
   group.rotation.set(0.88, 0.15, 0.38);
 
   const base = new THREE.IcosahedronGeometry(radius, detail).toNonIndexed();
@@ -112,7 +112,7 @@ function makeGasGiant() {
 
 const PLANET_PALETTES = {
   sol: ['#1f6f96', '#2f8fb8', '#54b0d0', '#236f8a', '#1a5470', '#78cfe4', '#3b98b4'],
-  alpha: ['#2a2758', '#433c80', '#6a56a0', '#37306b', '#211f48', '#8b73c2', '#51448c'],
+  alpha: ['#34305f', '#4b4488', '#7261a6', '#3c356e', '#26224d', '#937dc8', '#584b91'],
   nidus: ['#42141a', '#682022', '#8e2f2b', '#52181c', '#300d11', '#b34a37', '#732723'],
 };
 
@@ -211,14 +211,15 @@ export class Stage {
     this.mode = 'battle';
     this.theaterPosition = new THREE.Vector3(0, 760, 1350);
     this.theaterTarget = new THREE.Vector3(0, 0, -20);
-    this.battleStartPosition = new THREE.Vector3(0, 1640, 1860);
-    this.battleHomePosition = new THREE.Vector3(0, 980, 1100);
+    this.battleStartPosition = new THREE.Vector3(0, 2100, 2700);
+    this.battleHomePosition = new THREE.Vector3(0, 1180, 1530);
 
     this.camera = new THREE.PerspectiveCamera(42, 1, 1, 14000);
     this.camera.position.copy(this.battleStartPosition);
     this.homePosition = this.battleHomePosition.clone();
     this.homeTarget = new THREE.Vector3(0, 0, 0);
     this.startPosition = this.camera.position.clone();
+    this.introDuration = 2.35;
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.target.copy(this.homeTarget);
@@ -693,11 +694,12 @@ export class Stage {
       const fleetTokens = [];
       const dartGeo = new THREE.ConeGeometry(2.7, 8.5, 4);
       dartGeo.rotateX(Math.PI / 2);
-      for (let k = 0; k < 4; k++) {
+      const tokenCount = def.id === 'alpha' ? 8 : 4;
+      for (let k = 0; k < tokenCount; k++) {
         const mat = new THREE.MeshBasicMaterial({ color: '#62e9ff', transparent: true, opacity: 0.9, toneMapped: false });
         const mesh = new THREE.Mesh(dartGeo, mat);
         sys.add(mesh);
-        fleetTokens.push({ mesh, mat, slot: k, angle: k * 0.22, radius: 222 + (k % 2) * 8, speed: 0.06 });
+        fleetTokens.push({ mesh, mat, slot: k, angle: k * 0.22, radius: 222 + (k % 2) * 8, speed: def.id === 'alpha' ? 0.16 : 0.06 });
       }
 
       const label = new THREE.Sprite(
@@ -714,55 +716,86 @@ export class Stage {
       this.theaterSystems[def.id] = { def, group: sys, auraMat, star, starGlow, planets, strongholds, fleetTokens, label, labelKey: '' };
     }
 
-    // Warp gates and glowing lanes bridging Sol -> Alpha -> Nidus.
-    const gateMat = new THREE.MeshBasicMaterial({
-      color: '#86d4ff', transparent: true, opacity: 0.86, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
-    });
-    const laneMat = new THREE.MeshBasicMaterial({
-      color: '#6fc4ff', transparent: true, opacity: 0.42, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
-    });
+    // Warp corridors: armadas pour from Sol and Nidus INTO Alpha Centauri.
     const gateXs = [-560 + 222, 0 - 222, 0 + 222, 560 - 222];
-    for (const gx of gateXs) {
-      const gate = new THREE.Mesh(new THREE.TorusGeometry(19, 2.4, 4, 18), gateMat);
+    const gateColors = ['#7ceaff', '#8fc4ff', '#ffb079', '#ffb079'];
+    gateXs.forEach((gx, gi) => {
+      const gate = new THREE.Mesh(
+        new THREE.TorusGeometry(19, 2.4, 4, 18),
+        new THREE.MeshBasicMaterial({
+          color: gateColors[gi], transparent: true, opacity: 0.86, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
+        })
+      );
       gate.position.set(gx, 0, 0);
       gate.rotation.y = Math.PI / 2;
       group.add(gate);
       const gateGlow = new THREE.Sprite(
         new THREE.SpriteMaterial({
-          map: glowTex, color: '#86d4ff', transparent: true, opacity: 0.34,
+          map: glowTex, color: gateColors[gi], transparent: true, opacity: 0.34,
           blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
         })
       );
       gateGlow.position.set(gx, 0, 0);
       gateGlow.scale.set(86, 86, 1);
       group.add(gateGlow);
-    }
+    });
     const laneDefs = [
-      { start: [-560 + 222, 0, 0], end: [0 - 222, 0, 0], arch: 150, z: -34 },
-      { start: [0 + 222, 0, 0], end: [560 - 222, 0, 0], arch: 150, z: -34 },
+      { start: [-560 + 222, 0, 0], end: [0 - 222, 0, 0], arch: 150, z: -34, color: '#7ceaff' },
+      { start: [560 - 222, 0, 0], end: [0 + 222, 0, 0], arch: 150, z: -34, color: '#ffb079' },
     ];
+    const moverGeo = new THREE.ConeGeometry(5.6, 15.5, 4);
+    moverGeo.rotateX(Math.PI / 2);
     laneDefs.forEach((lane, li) => {
       const curve = new THREE.QuadraticBezierCurve3(
         new THREE.Vector3(...lane.start),
         new THREE.Vector3((lane.start[0] + lane.end[0]) * 0.5, lane.arch, lane.z),
         new THREE.Vector3(...lane.end)
       );
-      const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 36, 1.9, 5, false), laneMat);
+      const laneMat = new THREE.MeshBasicMaterial({
+        color: lane.color, transparent: true, opacity: 0.46, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
+      });
+      const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 36, 2.0, 5, false), laneMat);
       group.add(tube);
-      const moverGeo = new THREE.ConeGeometry(5.6, 15.5, 4);
-      moverGeo.rotateX(Math.PI / 2);
       const movers = [];
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < 5; i++) {
         const mesh = new THREE.Mesh(
           moverGeo,
-          new THREE.MeshBasicMaterial({ color: i % 2 ? '#ffb079' : '#7ceaff', transparent: true, opacity: 0.92, toneMapped: false })
+          new THREE.MeshBasicMaterial({ color: lane.color, transparent: true, opacity: 0.92, toneMapped: false })
         );
         mesh.scale.set(1.1, 1.1, 1.25);
         group.add(mesh);
-        movers.push({ mesh, offset: i / 4 + li * 0.13 });
+        movers.push({ mesh, offset: i / 5 + li * 0.09 });
       }
-      this.theaterLanes.push({ curve, movers });
+      this.theaterLanes.push({ curve, movers, color: lane.color });
     });
+
+    // Alpha Centauri is the constant battlefield: split Aegis/Crimson war arcs,
+    // roving flak bursts and clashing pickets.
+    const alphaGroup = this.theaterSystems.alpha.group;
+    const alphaBattle = { arcs: [], flashes: [], flashesGroup: new THREE.Group() };
+    for (const [side, color, start] of [[0, '#62e9ff', 0.1], [1, '#ffb079', Math.PI + 0.1]]) {
+      const arcMat = new THREE.MeshBasicMaterial({
+        color, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
+      });
+      const arcGeo = new THREE.RingGeometry(210, 222, 40, 1, start, Math.PI - 0.24);
+      arcGeo.rotateX(-Math.PI / 2);
+      const arc = new THREE.Mesh(arcGeo, arcMat);
+      arc.position.y = 4;
+      alphaGroup.add(arc);
+      alphaBattle.arcs.push({ arc, mat: arcMat, side });
+    }
+    this.scene.add(alphaBattle.flashesGroup);
+    for (let i = 0; i < 6; i++) {
+      const color = i % 2 ? '#ffb079' : '#7ceaff';
+      const sprite = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: glowTex, color, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
+        })
+      );
+      alphaBattle.flashesGroup.add(sprite);
+      alphaBattle.flashes.push({ sprite, phase: i / 6 + i * 0.07, angle: i * 1.7, color });
+    }
+    this.alphaBattle = alphaBattle;
   }
 
   applyTheaterPalette() {
@@ -867,45 +900,39 @@ export class Stage {
     }
   }
 
-  setTheaterOwnership(war) {
-    if (!this.theaterSystems || !war) return;
-    const short = { aegis: 'AEGIS', crimson: 'CRIMSON', neutral: 'CONTESTED' };
+  setTheaterOwnership() {
+    if (!this.theaterSystems) return;
+    const info = {
+      sol: { owner: 'aegis', label: 'SYSTEM 01 · AEGIS HOMEWORLD' },
+      alpha: { owner: 'neutral', label: 'SYSTEM 02 · CONSTANT BATTLEFIELD' },
+      nidus: { owner: 'crimson', label: 'SYSTEM 03 · CRIMSON HOMEWORLD' },
+    };
     for (const [id, sys] of Object.entries(this.theaterSystems)) {
-      const owner = war.systems[id]?.owner || 'neutral';
-      const color = ownerHex(owner);
+      const meta = info[id] || info.alpha;
+      const color = ownerHex(meta.owner);
       sys.auraMat.color.set(color);
-      sys.auraMat.opacity = owner === 'neutral' ? 0.34 : 0.42;
+      sys.auraMat.opacity = meta.owner === 'neutral' ? 0.3 : 0.36;
       for (const sh of sys.strongholds) {
         sh.glowMat.color.set(color);
         sh.glowMat.emissive.set(color);
         sh.beacon.material.color.set(color);
-        sh.beacon.material.opacity = owner === 'neutral' ? 0.42 : 0.58;
+        sh.beacon.material.opacity = meta.owner === 'neutral' ? 0.42 : 0.56;
       }
       sys.fleetTokens.forEach((token) => {
-        const side = owner === 'neutral' ? (token.slot % 2 === 0 ? 'aegis' : 'crimson') : owner;
+        const side = meta.owner === 'neutral' ? (token.slot % 2 === 0 ? 'aegis' : 'crimson') : meta.owner;
         token.mat.color.set(side === 'crimson' ? '#ffb079' : '#62e9ff');
       });
-      const labelKey = `${sys.def.sub} · ${short[owner]}`;
-      if (labelKey !== sys.labelKey) {
-        sys.labelKey = labelKey;
+      if (sys.labelKey !== meta.label) {
+        sys.labelKey = meta.label;
         const oldMap = sys.label.material.map;
-        sys.label.material.map = makeLabelTexture(sys.def.name, labelKey);
+        sys.label.material.map = makeLabelTexture(sys.def.name, meta.label);
         sys.label.material.needsUpdate = true;
         if (oldMap) oldMap.dispose();
       }
     }
-    const lanePairs = [['sol', 'alpha'], ['alpha', 'nidus']];
     this.theaterLanes.forEach((lane, li) => {
-      const [a, b] = lanePairs[li] || ['sol', 'nidus'];
-      const oa = war.systems[a]?.owner || 'neutral';
-      const ob = war.systems[b]?.owner || 'neutral';
-      lane.movers.forEach((mover, i) => {
-        let color;
-        if (oa === 'aegis' && ob === 'aegis') color = '#7ceaff';
-        else if (oa === 'crimson' && ob === 'crimson') color = '#ffb079';
-        else color = i % 2 ? '#ffb079' : '#7ceaff';
-        mover.mesh.material.color.set(color);
-      });
+      const color = li === 0 ? '#7ceaff' : '#ffb079';
+      lane.movers.forEach((mover) => mover.mesh.material.color.set(color));
     });
   }
 
@@ -936,9 +963,9 @@ export class Stage {
     this.controls.enablePan = true;
     this.controls.minDistance = 220;
     this.controls.maxDistance = 3600;
-    this.applySystemTheme(systemId);
+    this.applySystemTheme(systemId || 'alpha');
     this.intro = 0;
-    this.introDuration = 1.95;
+    this.introDuration = 2.35;
     this.introActive = true;
     this.startPosition.copy(this.battleStartPosition);
     this.camera.position.copy(this.battleStartPosition);
@@ -973,6 +1000,23 @@ export class Stage {
         token.mesh.rotation.z = 0.08 * Math.sin(time + token.slot);
       }
     }
+    if (this.alphaBattle) {
+      for (const a of this.alphaBattle.arcs) {
+        const spin = a.side === 0 ? 1 : -1;
+        a.arc.rotation.y = time * 0.24 * spin;
+        a.mat.opacity = 0.5 + 0.28 * Math.sin(time * 3.2 + a.side * 2.1);
+      }
+      for (const f of this.alphaBattle.flashes) {
+        const cycle = (time * 0.55 + f.phase) % 1;
+        const ang = f.angle + time * (f.phase > 0.5 ? 0.4 : -0.35);
+        const rad = 52 + 118 * Math.sqrt(cycle);
+        f.sprite.position.set(Math.cos(ang) * rad, 14 + Math.sin(cycle * Math.PI) * 26, Math.sin(ang) * rad * 0.9);
+        const env = Math.sin(cycle * Math.PI);
+        f.sprite.material.opacity = env * 0.62;
+        const sc = 26 + 58 * env;
+        f.sprite.scale.set(sc, sc, 1);
+      }
+    }
     for (const lane of this.theaterLanes) {
       for (const mover of lane.movers) {
         const t = (time * 0.085 + mover.offset) % 1;
@@ -1004,7 +1048,7 @@ export class Stage {
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
     // Leave breathing room above the bottom HUD strip; the theater map sits above the system cards.
-    const offsetBase = this.mode === 'theater' ? 75 : 80;
+    const offsetBase = this.mode === 'theater' ? 75 : 0;
     this.camera.setViewOffset(width, height, 0, Math.round(height * (offsetBase / 900)), width, height);
     this.camera.updateProjectionMatrix();
     this.composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));

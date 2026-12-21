@@ -1,12 +1,20 @@
 // Voidfront 3D — deterministic open-space fleet engagement simulation.
 // Pure data + fixed-step logic. No DOM, Three.js, wall-clock or Math.random.
 
-export const VISUAL_SCALE = 8;
-export const SPACE_RADIUS = 820;
-export const MAX_SHIP_RADIUS = 790;
+export const VISUAL_SCALE = 14;
+export const SPACE_RADIUS = 2400;
+export const MAX_SHIP_RADIUS = 2050;
 export const TEAM_NAMES = ['AEGIS', 'CRIMSON'];
 export const TEAM_COLOR = ['#62e9ff', '#ff9469'];
 export const TEAM_SOFT = ['#1b6f86', '#8a422b'];
+export const WARP_ENTRY = [
+  { x: -1280, z: -30 },
+  { x: 1280, z: 30 },
+];
+export const REINFORCE_ENTRY = [
+  { x: -1580, z: -30 },
+  { x: 1580, z: 30 },
+];
 
 export const SHIP_CLASSES = {
   lancer: {
@@ -14,110 +22,112 @@ export const SHIP_CLASSES = {
     name: 'Lancer',
     role: 'Frigate',
     maxHp: 380,
-    speed: 40,
-    accel: 5.5,
-    turnRate: 1.5,
-    radius: 25.6,
-    range: 200,
-    optimal: 144,
-    strafe: 0.55,
+    speed: 52,
+    accel: 7.0,
+    turnRate: 1.6,
+    radius: 46,
+    range: 1000,
+    optimal: 800,
+    strafe: 0.5,
     damage: 7,
     fireInterval: 0.36,
-    projectileSpeed: 230,
-    projectileLife: 2.8,
-    muzzle: 17.6,
+    projectileSpeed: 480,
+    projectileLife: 3.2,
+    muzzle: 56,
     height: 4.4,
     barWidth: 7.2,
     weapon: 'Pulse Repeater',
     weaponKind: 'pulse',
-    tagline: 'Fast flanker · twin pulse cannons',
+    tagline: 'Fast flanker · twin long-range pulse cannons',
   },
   bulwark: {
     key: 'bulwark',
     name: 'Bulwark',
     role: 'Cruiser',
     maxHp: 1100,
-    speed: 27,
-    accel: 3.4,
-    turnRate: 0.8,
-    radius: 38.4,
-    range: 264,
-    optimal: 192,
-    strafe: 0.34,
+    speed: 34,
+    accel: 4.2,
+    turnRate: 0.85,
+    radius: 58,
+    range: 1400,
+    optimal: 1120,
+    strafe: 0.32,
     damage: 20,
     fireInterval: 1.15,
-    projectileSpeed: 160,
-    projectileLife: 3.8,
-    muzzle: 38.4,
+    projectileSpeed: 300,
+    projectileLife: 5.4,
+    muzzle: 85,
     height: 6.6,
     barWidth: 9.2,
     weapon: 'Plasma Battery',
     weaponKind: 'plasma',
-    tagline: 'Line ship · heavy plasma battery',
+    tagline: 'Line ship · long-range heavy plasma battery',
   },
   sovereign: {
     key: 'sovereign',
     name: 'Sovereign',
     role: 'Dreadnought',
     maxHp: 2600,
-    speed: 20,
-    accel: 2.2,
-    turnRate: 0.4,
-    radius: 60.8,
-    range: 368,
-    optimal: 264,
+    speed: 26,
+    accel: 2.8,
+    turnRate: 0.42,
+    radius: 105,
+    range: 1900,
+    optimal: 1520,
     strafe: 0.12,
     damage: 48,
     fireInterval: 3.4,
-    projectileSpeed: 300,
-    projectileLife: 1.2,
-    muzzle: 60.8,
+    projectileSpeed: 0,
+    projectileLife: 0,
+    muzzle: 120,
     height: 9.6,
     barWidth: 12.4,
     weapon: 'Spinal Lance',
     weaponKind: 'lance',
     instantBeam: true,
-    tagline: 'Capital ship · long-range spinal lance',
+    tagline: 'Capital ship · trans-system spinal lance',
   },
 };
 
+const P_SOVEREIGN = ['Aegis Crown', 'Aegis Dawn', 'Aegis Light', 'Aegis Hope', 'Aegis Verge'];
+const P_BULWARK = ['Halo', 'Bastion', 'Vigil', 'Rampart', 'Aegis Wall', 'Warden', 'Aegis Guard', 'Sentinel', 'Solaris', 'Vanguard'];
+const P_LANCER = [
+  'Aster', 'Kestrel', 'Lumen', 'Pike', 'Vesper', 'Wren', 'Corvid', 'Talon', 'Lyra', 'Orion',
+  'Mica', 'Flint', 'Echo', 'Nova', 'Drift', 'Quill', 'Saber', 'Spire', 'Gale', 'Rune',
+  'Aurora', 'Comet', 'Dagger', 'Fathom', 'Glimmer',
+];
+const E_SOVEREIGN = ['Crimson Regent', 'Crimson Dusk', 'Crimson Throne', 'Crimson Pyre', 'Crimson Herald'];
+const E_BULWARK = ['Ember', 'Maw', 'Ruin', 'Cinder', 'Blight', 'Fang', 'Scourge', 'Kiln', 'Carrion', 'Torment'];
+const E_LANCER = [
+  'Vex', 'Rook', 'Scar', 'Wasp', 'Shard', 'Dire', 'Gloam', 'Rime', 'Hex', 'Ash',
+  'Bane', 'Sable', 'Lash', 'Mord', 'Nettle', 'Onyx', 'Plume', 'Quarrel', 'Rend', 'Slag',
+  'Thorn', 'Umbra', 'Viper', 'Wraith', 'Zeal',
+];
+const SOVEREIGN_Z = [-440, -220, 0, 220, 440];
+const BULWARK_Z = [-555, -444, -333, -222, -111, 0, 111, 222, 333, 444];
+const LANCER_A_Z = [-400, -300, -200, -100, 0, 100, 200, 300, 400];
+const LANCER_B_Z = [-350, -250, -150, -50, 50, 150, 250, 350];
+const LANCER_C_Z = [-400, -300, -200, -100, 0, 100, 200, 300];
+const SOVEREIGN_X = -820;
+const BULWARK_X = -650;
+const LANCER_A_X = -540;
+const LANCER_B_X = -450;
+const LANCER_C_X = -360;
+
 export const FLEET_ROSTER = [
-  { classKey: 'sovereign', name: 'Aegis Crown', x: -680, z: -400 },
-  { classKey: 'sovereign', name: 'Aegis Dawn', x: -680, z: -170 },
-  { classKey: 'sovereign', name: 'Aegis Light', x: -680, z: 60 },
-  { classKey: 'sovereign', name: 'Aegis Hope', x: -680, z: 290 },
-  { classKey: 'bulwark', name: 'Halo', x: -540, z: -490 },
-  { classKey: 'bulwark', name: 'Bastion', x: -540, z: -350 },
-  { classKey: 'bulwark', name: 'Vigil', x: -540, z: -210 },
-  { classKey: 'bulwark', name: 'Rampart', x: -540, z: -70 },
-  { classKey: 'bulwark', name: 'Aegis Wall', x: -540, z: 70 },
-  { classKey: 'bulwark', name: 'Warden', x: -540, z: 210 },
-  { classKey: 'bulwark', name: 'Aegis Guard', x: -540, z: 350 },
-  { classKey: 'bulwark', name: 'Sentinel', x: -540, z: 490 },
-  { classKey: 'lancer', name: 'Aster', x: -390, z: -652 },
-  { classKey: 'lancer', name: 'Kestrel', x: -390, z: -547 },
-  { classKey: 'lancer', name: 'Lumen', x: -390, z: -442 },
-  { classKey: 'lancer', name: 'Pike', x: -390, z: -337 },
-  { classKey: 'lancer', name: 'Vesper', x: -390, z: -232 },
-  { classKey: 'lancer', name: 'Wren', x: -390, z: -127 },
-  { classKey: 'lancer', name: 'Corvid', x: -390, z: -22 },
-  { classKey: 'lancer', name: 'Talon', x: -390, z: 83 },
-  { classKey: 'lancer', name: 'Lyra', x: -390, z: 188 },
-  { classKey: 'lancer', name: 'Orion', x: -390, z: 293 },
-  { classKey: 'lancer', name: 'Mica', x: -390, z: 398 },
-  { classKey: 'lancer', name: 'Flint', x: -390, z: 503 },
+  ...SOVEREIGN_Z.map((z, i) => ({ classKey: 'sovereign', name: P_SOVEREIGN[i], x: SOVEREIGN_X, z })),
+  ...BULWARK_Z.map((z, i) => ({ classKey: 'bulwark', name: P_BULWARK[i], x: BULWARK_X, z })),
+  ...LANCER_A_Z.map((z, i) => ({ classKey: 'lancer', name: P_LANCER[i], x: LANCER_A_X, z })),
+  ...LANCER_B_Z.map((z, i) => ({ classKey: 'lancer', name: P_LANCER[i + LANCER_A_Z.length], x: LANCER_B_X, z })),
+  ...LANCER_C_Z.map((z, i) => ({ classKey: 'lancer', name: P_LANCER[i + LANCER_A_Z.length + LANCER_B_Z.length], x: LANCER_C_X, z })),
 ];
 
-export const ENEMY_NAMES = [
-  'Crimson Regent', 'Crimson Dusk', 'Crimson Throne', 'Crimson Pyre',
-  'Ember', 'Maw', 'Ruin', 'Cinder', 'Blight', 'Fang', 'Scourge', 'Kiln',
-  'Vex', 'Rook', 'Scar', 'Wasp', 'Shard', 'Dire', 'Gloam', 'Rime', 'Hex', 'Ash', 'Bane', 'Sable',
-];
+export const ENEMY_NAMES = [...E_SOVEREIGN, ...E_BULWARK, ...E_LANCER];
 
-export const RESERVE_WAVE_SIZE = 6;
-export const RESERVE_WAVES = 2;
-const RESERVE_Z = [-260, -156, -52, 52, 156, 260];
-const RESERVE_CLASSES = ['lancer', 'lancer', 'bulwark', 'sovereign', 'bulwark', 'lancer'];
+export const RESERVE_WAVE_SIZE = 8;
+export const RESERVE_WAVES = 5;
+const RESERVE_Z = [-385, -275, -165, -55, 55, 165, 275, 385];
+const RESERVE_CLASSES = ['lancer', 'lancer', 'bulwark', 'sovereign', 'bulwark', 'lancer', 'lancer', 'lancer'];
 
 export function mulberry32(seed) {
   let t = seed >>> 0;
@@ -171,7 +181,7 @@ export class Simulation {
       reinforcements: [0, 0],
     };
     this.wavesSent = [0, 0];
-    this.waveThresholds = [18, 10];
+    this.waveThresholds = [33, 26, 19, 12, 6];
     this.spawnFleets();
   }
 
@@ -187,19 +197,38 @@ export class Simulation {
 
   addShip(team, classKey, name, x, z, heading, slot, warpDelay = 0, reinforcement = false) {
     const cls = SHIP_CLASSES[classKey];
-    const warpBase = classKey === 'sovereign' ? 3.0 : classKey === 'bulwark' ? 2.3 : 1.6;
-    const warp = warpBase + slot * 0.055 + warpDelay + (team === 1 ? 0.15 : 0);
+    const id = this.nextId++;
+    const warpBase = classKey === 'sovereign' ? 3.2 : classKey === 'bulwark' ? 2.6 : 2.1;
+    const warp = warpBase + (slot % 8) * 0.05 + warpDelay + (team === 1 ? 0.15 : 0) + (reinforcement ? 0.45 : 0);
+    const entry = reinforcement ? REINFORCE_ENTRY[team] : WARP_ENTRY[team];
+    const side = team === 0 ? -1 : 1;
+    const h1 = ((id * 2654435761) >>> 0) / 4294967296;
+    const h2 = ((id * 2246822519) >>> 0) / 4294967296;
+    const spawnX = entry.x + side * (reinforcement ? 20 + h1 * 90 : 20 + h1 * 120);
+    const spawnZ = entry.z + (h2 * 2 - 1) * (reinforcement ? 150 : 220);
+    const fx = x + (h1 - 0.5) * (reinforcement ? 26 : 16);
+    const fz = z + (h2 - 0.5) * (reinforcement ? 14 : 8);
+    const gateX = side * 1030;
+    const gateZ = -20 + (h1 - 0.5) * 46;
+    const startHeading = Math.atan2(gateX - spawnX, gateZ - spawnZ);
     const ship = {
-      id: this.nextId++,
+      id,
       team,
       slot,
       classKey,
       name,
-      x,
-      z,
+      x: spawnX,
+      z: spawnZ,
       vx: 0,
       vz: 0,
-      heading,
+      heading: startHeading,
+      landHeading: heading,
+      formationX: fx,
+      formationZ: fz,
+      spawnX,
+      spawnZ,
+      gateX,
+      gateZ,
       angularVel: 0,
       hp: cls.maxHp,
       maxHp: cls.maxHp,
@@ -212,7 +241,7 @@ export class Simulation {
       warpTotal: warp,
       arrived: false,
       reinforcement,
-      cooldown: 1.1 + slot * 0.04 + (team === 1 ? 0.15 : 0),
+      cooldown: 0.35 + slot * 0.03 + (team === 1 ? 0.15 : 0) + (reinforcement ? 0.25 : 0),
       hitFlash: 0,
       lastHitBy: null,
       kills: 0,
@@ -220,19 +249,32 @@ export class Simulation {
       deathTime: null,
     };
     this.ships.push(ship);
-    this.events.push({ type: 'warpStart', id: ship.id, team, classKey, x, z, warp, reinforcement });
+    this.events.push({
+      type: 'warpStart',
+      id,
+      team,
+      classKey,
+      x: fx,
+      z: fz,
+      spawnX,
+      spawnZ,
+      warp,
+      reinforcement,
+    });
     return ship;
   }
 
   spawnReinforcementWave(team) {
     const waveIndex = this.wavesSent[team];
     if (waveIndex >= RESERVE_WAVES) return 0;
-    const baseX = team === 0 ? -(MAX_SHIP_RADIUS - 34) : MAX_SHIP_RADIUS - 34;
+    const side = team === 0 ? -1 : 1;
+    const baseX = side * (1000 + (waveIndex % 2) * 38);
     const heading = team === 0 ? Math.PI / 2 : -Math.PI / 2;
     const label = team === 0 ? 'Aegis' : 'Crimson';
     RESERVE_CLASSES.forEach((classKey, i) => {
-      const z = RESERVE_Z[i] + (waveIndex === 1 ? 70 : -35) * (i % 2 ? 1 : -1);
-      this.addShip(team, classKey, `${label} Reserve ${waveIndex + 1}-${i + 1}`, baseX, z, heading, i, 0.25 + i * 0.13, true);
+      const z = RESERVE_Z[i] + (team === 0 ? -55 : 55) + (waveIndex % 2 ? 36 : -26) * (i % 2 ? 1 : -1);
+      const x = baseX + (i % 2 ? -side * 34 : 0);
+      this.addShip(team, classKey, `${label} Reserve ${waveIndex + 1}-${i + 1}`, x, z, heading, i, 0.2 + i * 0.09, true);
     });
     this.stats.initial[team] += RESERVE_CLASSES.length;
     this.stats.reinforcements[team] += RESERVE_CLASSES.length;
@@ -340,13 +382,35 @@ export class Simulation {
     for (const ship of this.ships) {
       if (!ship.alive) continue;
       if (ship.warp > 0) {
+        ship.warp = Math.max(0, ship.warp - dt);
+        const progress = 1 - ship.warp / ship.warpTotal;
+        const u = progress * progress * (3 - 2 * progress);
+        // Quadratic warp corridor: off-screen home entry -> visible flank gate -> formation.
+        const a = (1 - u) * (1 - u);
+        const b = 2 * (1 - u) * u;
+        const c = u * u;
+        ship.x = a * ship.spawnX + b * ship.gateX + c * ship.formationX;
+        ship.z = a * ship.spawnZ + b * ship.gateZ + c * ship.formationZ;
+        const ndx = 2 * (1 - u) * (ship.gateX - ship.spawnX) + 2 * u * (ship.formationX - ship.gateX);
+        const ndz = 2 * (1 - u) * (ship.gateZ - ship.spawnZ) + 2 * u * (ship.formationZ - ship.gateZ);
+        ship.heading = Math.hypot(ndx, ndz) > 1 ? Math.atan2(ndx, ndz) : ship.landHeading;
         const [wx, wz] = clampToSpace(ship.x, ship.z, MAX_SHIP_RADIUS);
         ship.x = wx;
         ship.z = wz;
-        ship.warp = Math.max(0, ship.warp - dt);
         if (ship.warp === 0) {
+          ship.x = ship.formationX;
+          ship.z = ship.formationZ;
+          ship.heading = ship.landHeading;
           ship.arrived = true;
-          this.events.push({ type: 'warpArrive', id: ship.id, team: ship.team, classKey: ship.classKey, x: ship.x, z: ship.z });
+          this.events.push({
+            type: 'warpArrive',
+            id: ship.id,
+            team: ship.team,
+            classKey: ship.classKey,
+            x: ship.x,
+            z: ship.z,
+            reinforcement: ship.reinforcement,
+          });
         }
         continue;
       }
@@ -382,7 +446,7 @@ export class Simulation {
       p.x += p.vx * dt;
       p.z += p.vz * dt;
       const target = this.shipById(p.targetId);
-      const hitRadius = target ? target.radius * 0.76 + (p.kind === 'plasma' ? 5.0 : 1.0) : 0;
+      const hitRadius = target ? target.radius * 0.76 + (p.kind === 'plasma' ? 16.0 : 4.0) : 0;
       const hit = target && target.alive && Math.hypot(p.x - target.x, p.z - target.z) <= hitRadius;
       if (hit) {
         const source = this.shipById(p.sourceId);

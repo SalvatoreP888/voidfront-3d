@@ -54,7 +54,7 @@ export class Effects {
   }
 
   initParticles() {
-    this.maxParticles = 1100;
+    this.maxParticles = 1900;
     this.posAttr = new Float32Array(this.maxParticles * 3);
     this.colAttr = new Float32Array(this.maxParticles * 3);
     for (let i = 0; i < this.maxParticles; i++) this.posAttr[i * 3 + 1] = -999;
@@ -80,7 +80,7 @@ export class Effects {
   initRings() {
     const geometry = new THREE.RingGeometry(0.82, 1, 48);
     geometry.rotateX(-Math.PI / 2);
-    for (let i = 0; i < 18; i++) {
+    for (let i = 0; i < 44; i++) {
       const material = new THREE.MeshBasicMaterial({
         color: '#ffffff',
         transparent: true,
@@ -99,9 +99,9 @@ export class Effects {
   }
 
   initBeams() {
-    const coreGeo = new THREE.CylinderGeometry(0.065, 0.065, 1, 6, 1, true);
-    const haloGeo = new THREE.CylinderGeometry(0.3, 0.3, 1, 6, 1, true);
-    for (let i = 0; i < 8; i++) {
+    const coreGeo = new THREE.CylinderGeometry(0.1, 0.1, 1, 6, 1, true);
+    const haloGeo = new THREE.CylinderGeometry(0.46, 0.46, 1, 6, 1, true);
+    for (let i = 0; i < 12; i++) {
       const coreMat = new THREE.MeshBasicMaterial({
         color: '#ffffff',
         transparent: true,
@@ -131,7 +131,7 @@ export class Effects {
 
   initDebris() {
     const geometry = new THREE.TetrahedronGeometry(1, 0);
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 64; i++) {
       const team = i % 2;
       const mats = teamMaterials(team);
       const mesh = new THREE.Mesh(geometry, i % 4 === 0 ? mats.glow : mats.dark);
@@ -155,7 +155,7 @@ export class Effects {
   }
 
   initFlashes() {
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < 30; i++) {
       const material = new THREE.SpriteMaterial({
         map: this.glowTexture,
         color: '#ffffff',
@@ -175,18 +175,15 @@ export class Effects {
   }
 
   initFireballs() {
-    const geo = new THREE.IcosahedronGeometry(1, 1);
-    for (let i = 0; i < 10; i++) {
-      const material = new THREE.MeshStandardMaterial({
+    const geo = new THREE.IcosahedronGeometry(1, 0);
+    for (let i = 0; i < 36; i++) {
+      const material = new THREE.MeshBasicMaterial({
         color: '#ff9a3d',
-        emissive: '#ff6a12',
-        emissiveIntensity: 2.2,
-        roughness: 0.72,
-        metalness: 0,
-        flatShading: true,
         transparent: true,
         opacity: 0,
+        blending: THREE.AdditiveBlending,
         depthWrite: false,
+        toneMapped: false,
       });
       const mesh = new THREE.Mesh(geo, material);
       mesh.visible = false;
@@ -205,9 +202,7 @@ export class Effects {
     slot.mesh.rotation.set(this.rng() * 3, this.rng() * 3, this.rng() * 3);
     slot.mesh.scale.setScalar(0.7 * size);
     slot.material.color.set(color);
-    slot.material.emissive.set(color);
-    slot.material.emissiveIntensity = 2.15;
-    slot.material.opacity = 0.96;
+    slot.material.opacity = 0.7;
     slot.mesh.visible = true;
   }
 
@@ -229,7 +224,7 @@ export class Effects {
     this.warpDummy = new THREE.Object3D();
     this.warpColor = new THREE.Color();
     this.warpSlots = Array.from({ length: this.warpCapacity }, () => ({
-      active: false, x: 0, z: 0, team: 0, age: 0, duration: 1.6, burst: 0.34,
+      active: false, arrive: false, x: 0, z: 0, team: 0, age: 0, duration: 1.6, burst: 0.34,
     }));
     const ringGeo = new THREE.RingGeometry(0.7, 1, 48);
     const floorGeo = ringGeo.clone();
@@ -279,41 +274,52 @@ export class Effects {
         transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
       });
       const arcMatB = outerMat.clone();
-      const outer = new THREE.Mesh(new THREE.TorusGeometry(12, 0.48, 4, 44), outerMat);
+      const outer = new THREE.Mesh(new THREE.TorusGeometry(15, 0.55, 4, 48), outerMat);
       outer.rotation.y = Math.PI / 2;
-      const arcA = new THREE.Mesh(new THREE.TorusGeometry(10.4, 0.62, 4, 28, Math.PI * 1.28), arcMatA);
+      const arcA = new THREE.Mesh(new THREE.TorusGeometry(13.0, 0.7, 4, 32, Math.PI * 1.28), arcMatA);
       arcA.rotation.y = Math.PI / 2;
-      const arcB = new THREE.Mesh(new THREE.TorusGeometry(8.2, 0.5, 4, 22, Math.PI * 1.05), arcMatB);
+      const arcB = new THREE.Mesh(new THREE.TorusGeometry(10.6, 0.56, 4, 26, Math.PI * 1.05), arcMatB);
       arcB.rotation.y = Math.PI / 2;
       arcB.rotation.x = Math.PI;
       const glowMat = new THREE.SpriteMaterial({
         map: this.glowTexture, color, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
       });
       const glow = new THREE.Sprite(glowMat);
-      glow.scale.set(46, 46, 1);
+      glow.scale.set(29, 29, 1);
       const coreMat = new THREE.MeshBasicMaterial({
         color: color, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
       });
-      const core = new THREE.Mesh(new THREE.RingGeometry(2.4, 3.4, 24), coreMat);
+      const core = new THREE.Mesh(new THREE.RingGeometry(3.2, 4.4, 24), coreMat);
       core.rotation.y = Math.PI / 2;
       group.add(glow, outer, arcA, arcB, core);
       group.visible = false;
       // World x = +/- 900, y ~ 120, z ~ -40; FX group is scaled by VISUAL_SCALE.
-      group.position.set((team === 0 ? -112.5 : 112.5), 15, -5);
+      group.position.set((team === 0 ? -73.57 : 73.57), 7.5, -1.43);
       this.group.add(group);
-      this.warpRifts.push({ team, group, outer, arcA, arcB, core, glow, outerMat, arcMatA, arcMatB, coreMat, glowMat, active: false, age: 0, duration: 4.2, fade: 0.8 });
+      this.warpRifts.push({ team, group, outer, arcA, arcB, core, glow, outerMat, arcMatA, arcMatB, coreMat, glowMat, active: false, persistent: true, boost: 0, age: 0, duration: 4.2, fade: 0.8 });
     }
   }
 
   openWarpRifts(duration = 4.2) {
     for (const rift of this.warpRifts) {
       rift.active = true;
+      rift.persistent = true;
+      rift.boost = 1;
       rift.age = 0;
       rift.duration = duration;
       rift.group.visible = true;
       rift.group.scale.setScalar(0.25);
     }
     this.warpRiftTime = 0;
+  }
+
+  boostWarpRifts(team, amount = 1) {
+    const rift = this.warpRifts[team];
+    if (!rift) return;
+    rift.active = true;
+    rift.persistent = true;
+    rift.group.visible = true;
+    rift.boost = Math.max(rift.boost, amount);
   }
 
   initWarpColumns() {
@@ -337,41 +343,31 @@ export class Effects {
     }
   }
 
-  spawnWarpStart(local) {
-    const duration = Math.max(0.8, Math.min(2.2, local.warp || 1.6));
-    let slot = this.warpSlots.find((s) => !s.active);
-    if (!slot) slot = this.warpSlots.reduce((a, b) => (a.age > b.age ? a : b));
-    slot.active = true;
-    slot.x = local.x;
-    slot.z = local.z;
-    slot.team = local.team;
-    slot.age = 0;
-    slot.duration = duration;
-    const color = this.colorVec(TEAM_COLOR[local.team] || '#62e9ff');
-    for (let i = 0; i < 9; i++) {
-      const a = (i / 9) * Math.PI * 2 + this.rng() * 0.5;
-      const r = 3.2 + this.rng() * 2.4;
-      this.spawnParticle(
-        local.x + Math.cos(a) * r,
-        0.8 + this.rng() * 1.2,
-        local.z + Math.sin(a) * r,
-        -Math.cos(a) * (4 + this.rng() * 3),
-        0.4 + this.rng() * 2.6,
-        -Math.sin(a) * (4 + this.rng() * 3),
-        0.5 + this.rng() * 0.4,
-        color,
-        1.35
-      );
-    }
+  spawnWarpStart() {
+    // Ships now visibly streak in from the Sol / Nidus warp corridors; the
+    // persistent flank rifts and stretched hulls carry the entry moment.
   }
 
   spawnWarpArrive(local) {
     const color = TEAM_COLOR[local.team] || '#62e9ff';
     const hot = this.colorVec(color).lerp(new THREE.Color('#ffffff'), 0.5);
-    for (let i = 0; i < 10; i++) {
+    // Only capitals flare a full portal ring; lancers arrive in a small spark burst.
+    if (local.classKey !== 'lancer') {
+      const slot = this.warpSlots.find((s) => !s.active) || this.warpSlots.reduce((a, b) => (a.age > b.age ? a : b));
+      slot.active = true;
+      slot.arrive = true;
+      slot.x = local.x;
+      slot.z = local.z;
+      slot.team = local.team;
+      slot.age = 0;
+      slot.duration = local.classKey === 'sovereign' ? 0.6 : 0.48;
+      slot.burst = 0.12;
+    }
+    const count = local.classKey === 'sovereign' ? 14 : local.classKey === 'bulwark' ? 8 : 4;
+    for (let i = 0; i < count; i++) {
       const a = this.rng() * Math.PI * 2;
-      const speed = 2.4 + this.rng() * 4.2;
-      this.spawnParticle(local.x, 1.0 + this.rng() * 1.0, local.z, Math.cos(a) * speed, 1.5 + this.rng() * 3, Math.sin(a) * speed, 0.35 + this.rng() * 0.35, i % 3 === 0 ? hot : this.colorVec(color), 1.3);
+      const speed = 3.2 + this.rng() * 7.5;
+      this.spawnParticle(local.x, 1.0 + this.rng() * 1.0, local.z, Math.cos(a) * speed, 1.5 + this.rng() * 4, Math.sin(a) * speed, 0.35 + this.rng() * 0.4, i % 3 === 0 ? hot : this.colorVec(color), 1.25);
     }
   }
 
@@ -533,24 +529,33 @@ export class Effects {
       );
     }
     // Debris shards.
-    const shards = evt.classKey === 'sovereign' ? 13 : evt.classKey === 'bulwark' ? 9 : 6;
+    const shards = evt.classKey === 'sovereign' ? 16 : evt.classKey === 'bulwark' ? 11 : 7;
     for (let i = 0; i < shards; i++) this.spawnDebris(evt.x, evt.z, evt.team, scale);
-    // Faceted fireball, hot core flash, colored bloom, and crisp layered shockwaves.
-    this.spawnFireball(evt.x, evt.z, scale * 0.85);
-    if (scale > 1.2) this.spawnFireball(evt.x + 0.8 * scale, evt.z - 0.4 * scale, scale * 0.45, '#ffc15f');
-    this.spawnFlash(evt.x, 2.2, evt.z, '#fff0d4', 2.0 * scale, 10 * scale, 0.28, 0.95);
-    this.spawnFlash(evt.x, 2.0, evt.z, '#ff8a36', 2.7 * scale, 14 * scale, 0.42, 0.64);
-    this.spawnFlash(evt.x, 1.9, evt.z, TEAM_COLOR[evt.team], 3.0 * scale, 16 * scale, 0.5, 0.3);
-    this.spawnRing(evt.x, evt.z, { color: '#fff0dc', startR: 0.7, endR: 7.4 * scale, life: 0.34, opacity: 0.85 });
-    this.spawnRing(evt.x, evt.z, { color: TEAM_COLOR[evt.team], startR: 1.6, endR: 11.5 * scale, life: 0.54, delay: 0.04, opacity: 0.6 });
-    this.spawnRing(evt.x, evt.z, { color: '#ffc38c', startR: 3.0, endR: 13.5 * scale, life: 0.66, delay: 0.1, opacity: 0.24 });
+    // Cluster of jagged additive fire chunks, hot flash, and layered shockwaves.
+    const chunks = [
+      [1.02, 0.0, -0.25, '#fff1c9'],
+      [0.8, 0.55, -0.4, '#ffc15f'],
+      [0.62, -0.45, 0.3, '#ff8a36'],
+      [0.5, 0.25, 0.55, '#ff6b2a'],
+      [0.4, -0.3, -0.5, '#ffd27a'],
+    ];
+    for (const [m, dx, dz, color] of chunks) {
+      this.spawnFireball(evt.x + dx * scale * 2.4, evt.z + dz * scale * 2.4, scale * m * 1.4, color);
+    }
+    if (scale > 1.2) this.spawnFireball(evt.x + 0.9 * scale, evt.z - 0.5 * scale, scale * 1.0, '#ffb04a');
+    this.spawnFlash(evt.x, 2.2, evt.z, '#fff0d4', 2.0 * scale, 7.5 * scale, 0.22, 0.82);
+    this.spawnFlash(evt.x, 2.0, evt.z, '#ff8a36', 2.7 * scale, 11 * scale, 0.38, 0.52);
+    this.spawnFlash(evt.x, 1.9, evt.z, TEAM_COLOR[evt.team], 3.0 * scale, 10 * scale, 0.44, 0.24);
+    this.spawnRing(evt.x, evt.z, { color: '#fff0dc', startR: 0.7, endR: 7.8 * scale, life: 0.34, opacity: 0.82 });
+    this.spawnRing(evt.x, evt.z, { color: TEAM_COLOR[evt.team], startR: 1.6, endR: 12.0 * scale, life: 0.52, delay: 0.04, opacity: 0.48 });
+    this.spawnRing(evt.x, evt.z, { color: '#ffc38c', startR: 3.0, endR: 14.0 * scale, life: 0.66, delay: 0.1, opacity: 0.2 });
   }
 
   spawnDebris(x, z, team, scale) {
     const slot = this.debris.find((item) => !item.active);
     if (!slot) return;
     slot.active = true;
-    slot.life = 1.1 + this.rng() * 0.7;
+    slot.life = 1.35 + this.rng() * 0.9;
     slot.maxLife = slot.life;
     const angle = this.rng() * Math.PI * 2;
     const speed = (5 + this.rng() * 8) * (0.8 + scale * 0.2);
@@ -560,7 +565,7 @@ export class Effects {
     slot.rx = (this.rng() - 0.5) * 9;
     slot.ry = (this.rng() - 0.5) * 9;
     slot.rz = (this.rng() - 0.5) * 9;
-    slot.size = (0.4 + this.rng() * 0.48) * (0.8 + scale * 0.35);
+    slot.size = (0.72 + this.rng() * 0.62) * (0.8 + scale * 0.42);
     slot.mesh.position.set(x + (this.rng() - 0.5) * 1.8, 1.4 + this.rng() * 1.2, z + (this.rng() - 0.5) * 1.8);
     slot.mesh.rotation.set(this.rng() * 3, this.rng() * 3, this.rng() * 3);
     slot.mesh.scale.setScalar(slot.size);
@@ -663,6 +668,7 @@ export class Effects {
     for (const w of this.warpSlots) w.active = false;
     for (const rift of this.warpRifts) {
       rift.active = false;
+      rift.boost = 0;
       rift.age = 0;
       if (rift.group) rift.group.visible = false;
     }
@@ -829,8 +835,7 @@ export class Effects {
       f.mesh.position.y = 2.0 + progress * 0.85;
       f.mesh.rotation.x += dt * 2.4;
       f.mesh.rotation.y += dt * 3.1;
-      f.material.opacity = Math.pow(1 - progress, 1.15) * 0.92;
-      f.material.emissiveIntensity = 2.2 * (1 - progress * 0.5);
+      f.material.opacity = Math.pow(1 - progress, 1.2) * 0.66;
     }
 
     // Tactical waypoint beacons for move orders.
@@ -849,15 +854,22 @@ export class Effects {
       w.material.opacity = Math.pow(1 - progress, 1.25) * 0.95;
     }
 
-    // Giant warp rifts anchoring both fleet arrival corridors.
+    // Persistent flank rifts — the Sol and Nidus corridors stay open all battle.
     for (const rift of this.warpRifts) {
       if (!rift.active) continue;
       rift.age += dt;
+      rift.boost = Math.max(0, rift.boost - dt * 0.42);
       const open = Math.min(1, rift.age / 0.55);
       const ease = 1 - Math.pow(1 - open, 3);
-      let alpha = Math.min(1, open * 2.2);
+      const pulse = 0.5 + 0.5 * Math.sin(rift.age * 3.1 + rift.team * 1.7);
+      const boost = rift.boost;
+      const persistent = rift.persistent;
+      let alpha = 1;
       let scale = 0.25 + 0.75 * ease;
-      if (rift.age > rift.duration) {
+      if (persistent) {
+        alpha = (0.25 + 0.14 * pulse) * open + boost * 0.55;
+        scale *= 1 + boost * 0.06 + Math.sin(rift.age * 2.3 + rift.team) * 0.025;
+      } else if (rift.age > rift.duration) {
         const out = Math.min(1, (rift.age - rift.duration) / rift.fade);
         alpha *= 1 - out;
         scale *= 1 + out * 0.35;
@@ -868,16 +880,14 @@ export class Effects {
         }
       }
       rift.group.scale.setScalar(scale);
-      rift.outerMat.opacity = 0.7 * alpha;
+      rift.outerMat.opacity = 0.66 * alpha;
       rift.arcMatA.opacity = 0.95 * alpha;
-      rift.arcMatB.opacity = 0.72 * alpha;
+      rift.arcMatB.opacity = 0.74 * alpha;
       rift.coreMat.opacity = 0.8 * alpha;
-      rift.glowMat.opacity = 0.36 * alpha;
-      rift.arcA.rotation.x += dt * 0.9;
-      rift.arcB.rotation.x -= dt * 1.4;
+      rift.glowMat.opacity = 0.34 * alpha;
+      rift.arcA.rotation.x += dt * (0.9 + boost * 2.4);
+      rift.arcB.rotation.x -= dt * (1.4 + boost * 3.2);
       rift.outer.rotation.x += dt * 0.12;
-      const pulse = 1 + Math.sin(rift.age * 6.4 + rift.team * 1.7) * 0.035;
-      rift.group.scale.setScalar(scale * pulse);
     }
 
     // Instanced fleet warp portals: collapsing vertical + floor gates and a tractor column.
@@ -901,11 +911,49 @@ export class Effects {
         }
         slot.age += dt;
         dirty = true;
+        if (slot.arrive) {
+          const at = slot.age / slot.duration;
+          if (at >= 1) {
+            slot.active = false;
+            d.position.set(0, -9999, 0);
+            d.quaternion.identity();
+            d.scale.setScalar(0.0001);
+            d.updateMatrix();
+            this.warpRingVert.setMatrixAt(i, d.matrix);
+            this.warpRingFloor.setMatrixAt(i, d.matrix);
+            this.warpBeam.setMatrixAt(i, d.matrix);
+            this.warpRingVert.setColorAt(i, this.warpColor.set('#000000'));
+            this.warpRingFloor.setColorAt(i, this.warpColor.set('#000000'));
+            this.warpBeam.setColorAt(i, this.warpColor.set('#000000'));
+            continue;
+          }
+          const eased = 1 - Math.pow(1 - at, 2.1);
+          const ringScale = 2.0 + 8.2 * eased;
+          const bright = (1 - at) * 1.05;
+          const base = this.warpColor.set(TEAM_COLOR[slot.team] || '#62e9ff');
+          d.quaternion.identity();
+          d.position.set(slot.x, 3.6, slot.z);
+          d.scale.set(ringScale, ringScale, ringScale);
+          d.updateMatrix();
+          this.warpRingVert.setMatrixAt(i, d.matrix);
+          this.warpRingVert.setColorAt(i, this.warpColor.copy(base).multiplyScalar(bright * 1.15));
+          d.position.set(slot.x, 0.1, slot.z);
+          d.scale.set(ringScale * 1.05, 1, ringScale * 1.05);
+          d.updateMatrix();
+          this.warpRingFloor.setMatrixAt(i, d.matrix);
+          this.warpRingFloor.setColorAt(i, this.warpColor.copy(base).multiplyScalar(bright * 0.8));
+          d.position.set(slot.x, -9999, slot.z);
+          d.scale.setScalar(0.0001);
+          d.updateMatrix();
+          this.warpBeam.setMatrixAt(i, d.matrix);
+          this.warpBeam.setColorAt(i, this.warpColor.set('#000000'));
+          continue;
+        }
         const t = Math.min(1, slot.age / slot.duration);
         let ringScale;
         let height;
         let bright;
-        let ringY = 1.95;
+        let ringY = 2.6;
         let beamWidth;
         if (slot.age <= slot.duration) {
           const k = Math.pow(1 - t, 1.5);
