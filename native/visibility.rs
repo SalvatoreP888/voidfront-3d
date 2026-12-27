@@ -67,7 +67,15 @@ pub extern "C" fn project(
     } else {
         1.04
     };
-    let fade_distance = (distance * 1.55).max(4400.);
+    let fade_distance = (distance * 1.55).max(5900.);
+    // With a gun-deck lens, other battles a sector away look like a
+    // rectangular wall of lights. Dissolve them as we enter a local action.
+    let local = if system == 1 {
+        ((16500. - distance) / 9300.).clamp(0., 1.)
+    } else {
+        0.
+    };
+
     for i in 0..n {
         if a.phase[i] == DEAD || a.system[i] != system {
             continue;
@@ -105,10 +113,11 @@ pub extern "C" fn project(
             // every frame. Feather the threshold while zooming between scales.
             let far = (1.0 - (depth - 7200.) / 38000.).clamp(0., 1.);
             let range = (0.09 + px * 0.72 + far * far).max(wide).min(1.);
-            let coverage = range * (density + px * 0.82).min(1.);
+            let haze = local * ((depth - 10700.) / 11200.).clamp(0., 1.);
+            let coverage = range * (density + px * 0.82).min(1.) * (1. - haze);
             let hash = (i as u32).wrapping_mul(2654435761);
             let noise = (hash >> 16) as f64 / 65536.;
-            if noise > coverage {
+            if noise >= coverage {
                 continue;
             }
             let dissolve = ((coverage - noise) * 14. + (coverage - 0.929).max(0.) * 14.).min(1.);

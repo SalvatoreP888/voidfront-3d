@@ -17,12 +17,14 @@ export const MUSTER = 0,
   LIVE = 4,
   DEAD = 5
 // The theater uses x along the jump route, y along the front, z for altitude.
-// Gates are over 200 maximum railgun ranges apart. Cruise before braking
+// Gates are over 140 heavy railgun ranges apart. Cruise before braking
 // takes about 15 seconds across the system. Close fights use local thrust.
 export const cruiseSpeed = 18750
 export const warBounds = [180000, 136000, 32768]
 export const gateX = 144000
 export const homeGate = 68000
+// Keep the station model below the navigation marker and approach lane.
+export const stationDrop = 370
 export const frontStep = 24600
 export const frontOrder = [3, 4, 5, 6, 1, 7, 8, 9, 10]
 export const depots = [11, 12, 13, 14]
@@ -74,12 +76,12 @@ export const systems = [
       ['Alpha Centauri B', 'sun', 6720, 62600, 34300, -23400, 0xff9a41],
       ['Proxima Centauri', 'sun', 4380, -32600, -113000, -26000, 0xfd502c],
       ['Janus', 'mercury', 2960, -20600, -72800, -21800],
-      ['Pelagos', 'earth', 4680, 7400, -29000, -13600, 0x3ef4ff],
+      ['Pelagos', 'pelagos', 4680, 7400, -29000, -13600, 0x3ef4ff],
       ['Haven', 'venus', 3820, -10400, 31000, -17600, 0xff8140],
-      ['Keystone', 'jupiter', 7660, 25600, 78500, -18200, 0xffad74],
+      ['Keystone', 'keystone', 7660, 25600, 78500, -18200, 0x4bace3],
       ['Thalassa', 'neptune', 4900, -97600, 45800, -22800, 0x589aff],
       ['Caelum', 'saturn', 7080, 79200, -63000, -21400, 0xffc288],
-      ['Orpheus', 'mars', 3380, 23600, 109200, -16600, 0xff6c40],
+      ['Orpheus', 'ceres', 3380, 23600, 109200, -16600, 0xf78858],
     ],
   },
   {
@@ -89,11 +91,11 @@ export const systems = [
     origin: [79000, -61800, -19400],
     bodies: [
       ['Chrysalis', 'venus', 2420, 100800, -90600, -13400, 0xff5538],
-      ['The Nidus', 'mars', 5600, 63400, 7000, -6540, 0xff5524],
+      ['The Nidus', 'nidus', 5600, 63400, 7000, -6540, 0xff5524],
       ['Cinder', 'mercury', 1960, 149800, 6400, -11600, 0xff7733],
       ['Veil', 'neptune', 7060, 25200, 53000, -17200, 0xb260ff],
       ['Ossuary', 'ceres', 3360, 163600, -217800, -15400],
-      ['The Maw', 'saturn', 9960, 95000, 165600, -19800, 0xc54fff],
+      ['The Maw', 'keystone', 9960, 95000, 165600, -19800, 0xc54fff],
     ],
   },
 ]

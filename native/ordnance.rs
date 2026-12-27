@@ -109,23 +109,39 @@ impl World {
         if r2 > d.range * d.range || a.energy[i] < 3.0 {
             return;
         }
-        let mut gun = None;
-        for _ in 0..d.guns.len() {
-            let g = &d.guns[a.gun[i] as usize % d.guns.len()];
-            a.gun[i] = a.gun[i].wrapping_add(1);
-            if a.initialized[i] != 0 && a.hp[i * CELLS + g.index] == 0 {
-                continue;
-            }
-            if r2 <= g.range * g.range {
-                gun = Some(g);
-                break;
-            }
+        // Each working mount can fire once in this rolling broadside.
+        // A lone torpedo tube at long range cannot fire on behalf of the
+        // short-range guns, nor can a destroyed turret speed up the others.
+        if self.tick >= a.reload[i] {
+            a.gun[i] = 0;
         }
-        let Some(g) = gun else { return };
+        let Some((k, g)) = d
+            .guns
+            .iter()
+            .enumerate()
+            .skip(a.gun[i] as usize)
+            .find(|(_, g)| {
+                r2 <= g.range * g.range && (a.initialized[i] == 0 || a.hp[i * CELLS + g.index] != 0)
+            })
+        else {
+            a.ready[i] = a.reload[i].max(self.tick + STRIDE * 2);
+            return;
+        };
+        let jitter = 0.9 + 0.2 * random(&mut self.seed);
+        if a.gun[i] == 0 {
+            let interval = (d.cycle * 2.04)
+                .max(g.delay * 1.1)
+                .max(d.guns.len() as f32 * 0.18 + 1.23);
+            a.reload[i] = self.tick + (interval * 60.0 * jitter).round() as i32;
+        }
+        a.gun[i] = (k + 1) as u8;
+        a.ready[i] = if k + 1 == d.guns.len() {
+            a.reload[i]
+        } else {
+            self.tick + STRIDE * (3.9 * jitter).round() as i32
+        };
         a.energy[i] -= 3.0;
         a.fireAt[i] = self.tick;
-        let cycle = g.delay * 60.0 * (0.88 + 0.24 * random(&mut self.seed)) / d.guns.len() as f32;
-        a.ready[i] = self.tick + STRIDE.max(cycle.round() as i32);
         let dt = if g.speed > 0.0 {
             (r2.sqrt() / g.speed).min(2.8)
         } else {

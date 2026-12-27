@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { CanvasRenderer } from './render/canvas.js'
 import { Lens } from './render/lens.js'
 import { CameraRig, cap } from './render/camera.js'
 import { FleetRenderer } from './render/fleet.js'
@@ -36,24 +37,27 @@ export class View extends CameraRig {
     await assetsReady
     if (!this.renderer) {
       // Multisampling is a context creation option. Keep CPU-only WebGL light on Automatic.
-      const antialias =
-        quality === 2 || (!quality && !softwareRenderer(studioRenderer().renderer.getContext()))
+      const antialias = quality === 2 || (!quality && !softwareRenderer(studioRenderer().gl))
       const options = { alpha: true, antialias, powerPreference: 'high-performance' }
       const gl = this.canvas.getContext('webgl2', options)
-      if (!gl) throw Error('Enable WebGL 2 in a current browser to play in 3D')
-      this.software = softwareRenderer(gl)
-      this.lens = new Lens()
-      this.renderer = new T.WebGLRenderer({ canvas: this.canvas, context: gl, ...options })
-      this.renderer.autoClear = false
-      this.renderer.info.autoReset = false
-      this.renderer.setClearColor(0x050b14, 1)
+      this.fallback = !gl
+      this.software = !gl || softwareRenderer(gl)
+      if (!gl) {
+        this.renderer = new CanvasRenderer(this.canvas)
+      } else {
+        this.lens = new Lens()
+        this.renderer = new T.WebGLRenderer({ canvas: this.canvas, context: gl, ...options })
+        this.renderer.autoClear = false
+        this.renderer.info.autoReset = false
+        this.renderer.setClearColor(0x050b14, 1)
+      }
     }
     await this.configure(b, quality)
     this.battle = b
     this.reset()
   }
   async configure(b, quality) {
-    const soft = quality === 1 || (!quality && this.software)
+    const soft = this.fallback || quality === 1 || (!quality && this.software)
     const space = !this.space || this.space.soft !== soft ? new Space() : this.space
     const fleet = new FleetRenderer()
     await Promise.all([space === this.space ? null : space.init(soft), fleet.init(b, soft)])
@@ -157,7 +161,7 @@ export class View extends CameraRig {
 
   paint(b, dt, lead, calm, clean = this.film) {
     const renderer = this.renderer
-    renderer.info.reset()
+    if (!this.fallback) renderer.info.reset()
     const paths = !clean && (this.guides || (b.war && this.system !== 1 && this.mode === 'Fleet'))
     this.space.update(this.system, b.tick / 60 + lead, paths, b.war)
     const detail = this.fleet.detailBudget
@@ -167,6 +171,7 @@ export class View extends CameraRig {
     } finally {
       this.fleet.detailBudget = detail
     }
+    if (this.fallback) return renderer.draw(this)
     renderer.clear()
     this.space.render(renderer, this.camera, this.w, this.h, calm)
     if (!b.war) renderer.clearDepth()

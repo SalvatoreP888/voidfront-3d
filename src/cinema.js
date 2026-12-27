@@ -30,6 +30,7 @@ const captioned = new Set([
   'Counterpart',
   'Arrival',
   'Engagement',
+  'Broadside',
   'Raid',
   'Screen',
   'Reserve',

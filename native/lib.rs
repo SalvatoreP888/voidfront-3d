@@ -45,11 +45,11 @@ columns! {
     f32 => [x,y,z,vx,vy,vz,dx,dy,dz,startX,startY,startZ,slotX,slotY,slotZ,rallyX,rallyY,rallyZ,speed,r,hull,shield,damage,energy],
     u8 => [side,kind,phase,system,gun,order,focus,initialized,escort],
     u16 => [kills],
-    i32 => [wing,group,target,ready,leave,enter,fireAt,hitAt,origin,serial,nextBay,struckBy]
+    i32 => [wing,group,target,ready,reload,leave,enter,fireAt,hitAt,origin,serial,nextBay,struckBy]
 }
 
 struct Design {
-    fighter: bool,
+    role: u32,
     hull: f32,
     range: f32,
     thrust: f32,
@@ -57,6 +57,8 @@ struct Design {
     drives: [bool; CELLS],
     priority: [Vec<usize>; 5],
     guns: Vec<Battery>,
+    cycle: f32,
+    battle_range: f32,
 }
 
 #[repr(C)]
@@ -66,6 +68,8 @@ struct Goal {
     y: f32,
     z: f32,
     drift: f32,
+    sweep: f32,
+    screen: f32,
     anchored: f32,
     depot: f32,
     port_x: f32,
@@ -138,9 +142,9 @@ pub extern "C" fn destinations(w: &World) -> *const f32 {
     w.goals.as_ptr().cast()
 }
 #[no_mangle]
-pub extern "C" fn model(w: &mut World, fighter: bool, hull: f32, range: f32, thrust: f32) {
+pub extern "C" fn model(w: &mut World, role: u32, hull: f32, range: f32, thrust: f32) {
     w.models.push(Design {
-        fighter,
+        role,
         hull,
         range,
         thrust,
@@ -148,6 +152,8 @@ pub extern "C" fn model(w: &mut World, fighter: bool, hull: f32, range: f32, thr
         drives: [false; CELLS],
         priority: Default::default(),
         guns: Vec::new(),
+        cycle: 0.0,
+        battle_range: 0.0,
     });
 }
 #[no_mangle]
@@ -169,7 +175,13 @@ pub extern "C" fn battery(
     range: f32,
     speed: f32,
 ) {
-    w.models.last_mut().unwrap().guns.push(Battery {
+    let d = w.models.last_mut().unwrap();
+    // A mixed ship wants to bring the whole battery to bear. Its longest
+    // ranged gun may open fire while the rest are still closing.
+    let count = d.guns.len() as f32 + 1.0;
+    d.cycle += (delay - d.cycle) / count;
+    d.battle_range += (range - d.battle_range) / count;
+    d.guns.push(Battery {
         index,
         kind: Weapon::from(kind),
         damage,

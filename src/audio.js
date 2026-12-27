@@ -12,6 +12,40 @@ export const channels = {
   ui: 'Interface',
 }
 const defaults = { master: 78, ambience: 64, combat: 81, score: 48, ui: 61 }
+// Build one short, non-looping gun report on unlock. The initial crack and
+// the slower shock front share the same noise, followed by a rolling tail.
+// Playback rate, distance filtering and the ship's bearing vary on each shot.
+function cannon(ctx) {
+  const rate = ctx.sampleRate
+  const buffer = ctx.createBuffer(1, Math.round(rate * 1.35), rate)
+  const pcm = buffer.getChannelData(0)
+  const pole = (hz) => 1 - Math.exp((-2 * Math.PI * hz) / rate)
+  const hi = pole(5300),
+    mid = pole(820),
+    low = pole(155),
+    floor = pole(44)
+  let snap = 0,
+    air = 0,
+    body = 0,
+    sub = 0,
+    phase = 0
+  for (let i = 0; i < pcm.length; i++) {
+    const t = i / rate
+    const noise = 2 * Math.random() - 1
+    snap += hi * (noise - snap)
+    air += mid * (snap - air)
+    body += low * (air - body)
+    sub += floor * (body - sub)
+    phase += (2 * Math.PI * (48 + 99 * Math.exp(-t * 32))) / rate
+    const crack = ((snap - air) * 0.9 + (air - body) * 2.7) * Math.exp(-t * 30)
+    const wave = Math.sin(phase) * 0.46 * Math.exp(-t * 14)
+    const roll = (body - sub) * 6.8 * Math.exp(-t * 3.9)
+    const tail = (air - sub) * 0.86 * Math.exp(-t * 4.8)
+    pcm[i] = Math.tanh(crack + wave + roll + tail) * Math.min(1, t * 450, (1.35 - t) * 10)
+  }
+  return buffer
+}
+
 export class Sound {
   constructor() {
     this.enabled = read('sound', true)
@@ -54,6 +88,7 @@ export class Sound {
       g.gain.value = this.mix[key] * 0.01
       g.connect(key === 'master' ? limiter : this.lines.master)
     }
+    this.bank.report = cannon(ctx)
     this.score = new Score(ctx, this.lines.score)
     // Short, filtered reflections give heavy weapons a sense of size.
     const echo = ctx.createDelay(0.42)
@@ -315,7 +350,7 @@ export class Sound {
       return {
         distance,
         pan: clamp(lateral / (distance * 0.62 + 1), -0.91, 0.91),
-        volume: clamp(640 / (300 + distance), 0.17, 1),
+        volume: clamp(630 / (340 + distance), 0.063, 1),
       }
     }
     const nearest = {}
@@ -337,7 +372,7 @@ export class Sound {
         if (p.t <= prev) break
         const info = nearby(p.x, p.z, p.y)
         if (!nearest.gun || info.distance < nearest.gun.distance)
-          nearest.gun = { ...info, type: p.k }
+          nearest.gun = { ...info, type: p.k, size: b.a.r[p.i] }
       }
     }
     for (const [k, e] of Object.entries(nearest)) {
@@ -345,9 +380,9 @@ export class Sound {
       const v = e.volume * (view.distance > 26000 ? 0.55 : 1),
         p = e.pan,
         far = e.distance > 1800
-      const cutoff = far ? 950 : 3900
+      const cutoff = far ? 780 : e.distance < 570 ? 5600 : 2900
       if (k === 'blast') {
-        this.last[k] = t + vary(0.232)
+        this.last[k] = t + vary(far ? 0.54 : 0.32)
         if (!far && (e.size >= 21 || e.distance < 310) && t >= (this.last.shock || 0)) {
           this.pressure(t + 0.024, 0.36 * v)
           this.last.shock = t + 0.68
@@ -361,10 +396,13 @@ export class Sound {
           1.74,
           cutoff,
         )
-        this.play('rumble', 0.58 * Math.sqrt(v), vary(0.86), p * 0.51, 'combat', 2.15, 0, 0.04)
+        this.play('rumble', 0.46 * Math.sqrt(v), vary(0.86), p * 0.51, 'combat', 2.15, 0, 0.04)
         this.play('metal', v * 0.33, vary(0.68), p, 'combat', 0.58, 2600, 0.11)
       } else if (k === 'gun') {
-        this.last[k] = t + vary(0.092)
+        const heavy = !far && e.size > 38 && e.distance < 850
+        // Leave room between distant reports. At the battery itself, the
+        // weight of the deck comes through after the initial crack.
+        this.last[k] = t + vary(heavy ? 0.158 : far ? 0.46 : 0.235) + Math.random() * 0.076
         const key =
           {
             acid: 'spore',
@@ -375,13 +413,50 @@ export class Sound {
             lens: 'beam',
             ion: 'laser',
           }[e.type] || 'slug'
-        this.play(key, 0.53 * v, vary(key === 'slug' ? 1.22 : 0.64), p, 'combat', 0.59, cutoff)
-        this.play('thump', 0.21 * v, vary(key === 'rail' ? 0.83 : 1.69), p, 'combat', 0.36)
+        if (key === 'rail' || key === 'slug') {
+          this.play(
+            'report',
+            (heavy ? 0.78 : 0.48) * v,
+            vary(heavy ? 0.82 : 1.23),
+            p,
+            'combat',
+            0,
+            cutoff,
+          )
+          this.play(
+            key,
+            (key === 'rail' ? 0.31 : 0.18) * v,
+            vary(heavy ? 0.75 : 1.1),
+            p,
+            'combat',
+            0.48,
+            cutoff,
+            0.015,
+          )
+        } else if (key === 'spore') {
+          this.play('thrust', 0.33 * v, vary(1.42), p, 'combat', 0.54, cutoff)
+          this.play(key, 0.073 * v, vary(0.47), p, 'combat', 0.49, far ? 590 : 1350)
+        } else {
+          this.play(
+            key,
+            0.46 * v,
+            vary(heavy ? 0.57 : 0.78),
+            p,
+            'combat',
+            heavy ? 0.88 : 0.56,
+            cutoff,
+          )
+        }
+        if (heavy && t >= (this.last.shock || 0)) {
+          this.pressure(t + 0.048, 0.21 * v)
+          this.play('metal', 0.13 * v, vary(0.59), p * 0.61, 'combat', 0.85, 1480, 0.12)
+          this.last.shock = t + 0.52
+        }
       } else {
-        this.last[k] = t + vary(0.179)
+        this.last[k] = t + vary(far ? 0.52 : 0.24)
         this.play(
           e.type === 'shield' ? 'shield' : 'metal',
-          v * (e.type === 'shield' ? 0.15 : 0.44),
+          v * (e.type === 'shield' ? 0.13 : 0.32),
           vary(0.79),
           p,
           'combat',

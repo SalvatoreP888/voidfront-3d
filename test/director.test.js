@@ -3,6 +3,8 @@ import test from 'node:test'
 import * as T from 'three'
 import { CameraRig, live } from '../src/render/camera.js'
 import { closingShot } from '../src/render/director.js'
+import { Battle } from '../src/battle.js'
+import { scenes } from '../src/catalog.js'
 import { War } from '../src/simulation/war.js'
 import { campaign } from '../src/simulation/theater.js'
 
@@ -87,6 +89,25 @@ test('the cinematic opening visits both home fleets, a gate, the actual jump and
     assert.ok(kinds.has(shot), shot)
   assert.ok(fronts.size >= 3)
   assert.ok(hit > 0)
+})
+
+test('the Director stays with a contested line for the next angle and reports its movement', () => {
+  const war = new War(campaign(2048))
+  const rig = new CameraRig()
+  rig.resize(1280, 720)
+  rig.film = true
+  const angles = new Map()
+  while (war.tick < 47 * 60) {
+    war.step()
+    rig.updateCamera(war, 0.05, 0)
+    if (war.contact >= 0) angles.set(rig.shot.kind, rig.shot)
+  }
+  const at = (kind) => angles.get(kind).front
+  assert.equal(at('Guns'), at('Engagement'))
+  assert.equal(at('Pursuit'), at('Torpedo'))
+  assert.equal(at('Deck'), at('Broadside'))
+  assert.ok(new Set([...angles.values()].map((s) => s.front)).size >= 3)
+  assert.match(angles.get('Broadside').report, /advancing$/)
 })
 
 test('both the map and close lens keep the selected vessel pickable without changing the battle', () => {
@@ -181,7 +202,7 @@ test('the camera rides an existing homing round, including in portrait, and resp
   assert.ok(samples > 4)
 })
 
-test('a broadside follows a real incoming salvo into breakup without moving the simulation clock', () => {
+test('a broadside tracks a gun platform, and impact follows a real incoming salvo without moving the simulation clock', () => {
   const w = new War(campaign(2048))
   while (w.tick < 2010) w.step()
   const c = new CameraRig()
@@ -189,12 +210,18 @@ test('a broadside follows a real incoming salvo into breakup without moving the 
   c.film = true
   c.cut(w, 1)
   c.updateCamera(w, 1 / 60, 0)
-  while (c.shot.kind !== 'Pursuit') {
+  while (c.shot.kind !== 'Broadside') {
     c.cut(w)
     c.updateCamera(w, 1 / 60, 0)
   }
   const id = c.shot.hero
   assert.ok(live(w, id))
+  assert.ok(w.templates[w.a.type[id]].battery.length > 1)
+  assert.ok(w.a.target[id] >= 0)
+  while (c.shot.kind !== 'Raid') {
+    c.cut(w)
+    c.updateCamera(w, 1 / 60, 0)
+  }
   // The camera has one wounded ship with a round inbound at the chosen
   // station. Keeping a copy of the queue also checks that the director
   // never changes a pending hit just to obtain a shot.
@@ -208,7 +235,7 @@ test('a broadside follows a real incoming salvo into breakup without moving the 
   c.updateCamera(w, 1 / 60, 0.016)
   assert.equal(w.tick, 2010)
   assert.deepEqual(w.cast, before)
-  assert.equal(c.shot.kind, 'Broadside')
+  assert.equal(c.shot.kind, 'Impact')
   assert.equal(c.subject, id)
   assert.equal(w.a.hull[id], 52)
 })
@@ -266,6 +293,60 @@ test('a deck camera shares the hull pose, keeps the bow in frame, and unmounts c
   rig.updateCamera(w, 1 / 30, lead)
   assert.ok(!rig.mounted && !rig.deck)
   assert.ok(rig.camera.position.distanceTo(position(w, id, lead)) > radius * 2)
+})
+
+test('losing a mounted ship frames the wreck and returns to its own battle unless interrupted', () => {
+  const w = new War(campaign(2048))
+  while (w.tick < 27 * 60) w.step()
+  const rigs = [new CameraRig(), new CameraRig(), new CameraRig()]
+  const id = 5
+  for (const rig of rigs) {
+    rig.resize(1280, 720)
+    rig.lock(w, id, true, true)
+    rig.updateCamera(w, 0.05, 0)
+    assert.ok(rig.mounted)
+  }
+  while (live(w, id) && w.tick < 40 * 60) w.step()
+  const [auto, manual, still] = rigs
+  still.reduced = true
+  for (const rig of rigs) {
+    rig.updateCamera(w, 0.05, 0)
+    assert.equal(rig.mode, 'Wreck')
+    assert.equal(rig.loss.name, w.ship(id).name)
+    assert.equal(rig.front, 1)
+    assert.ok(!rig.mounted)
+  }
+  const start = auto.camera.matrixWorld.clone()
+  const distance = auto.distance
+  auto.updateCamera(w, 1, 0)
+  assert.deepEqual(auto.camera.matrixWorld, start)
+  assert.ok(still.distance > distance * 10)
+  manual.orbit(35, 0, false)
+  assert.equal(manual.mode, 'Free')
+  for (let i = 0; i < 70; i++) {
+    w.step()
+    for (const rig of rigs) rig.updateCamera(w, 0.05, 0)
+  }
+  assert.equal(auto.mode, 'Front')
+  assert.equal(auto.front, 1)
+  assert.ok(auto.distance > distance * 10)
+  assert.equal(manual.mode, 'Free')
+  assert.equal(manual.distance, distance)
+})
+
+test('a skirmish loss uses the blueprint radius and releases the camera for manual flight', () => {
+  const b = new Battle(scenes[0])
+  const rig = new CameraRig()
+  rig.resize(1280, 720)
+  rig.lock(b, 0, true)
+  rig.updateCamera(b, 1 / 60, 0)
+  b.ships[0].dead = b.tick
+  for (let i = 0; i < 200; i++) {
+    b.step()
+    rig.updateCamera(b, 1 / 60, 0)
+    assert.ok(rig.camera.matrixWorld.elements.every(Number.isFinite))
+  }
+  assert.equal(rig.mode, 'Free')
 })
 
 test('the victory orbit belongs to a living ship on the winning side and draws show the whole front', () => {

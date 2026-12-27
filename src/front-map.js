@@ -1,7 +1,15 @@
 import * as T from 'three'
-import { frontOrder, frontNames, gateX, depots, LIVE, DROP } from './simulation/theater.js'
+import {
+  frontOrder,
+  frontNames,
+  gateX,
+  depots,
+  LIVE,
+  DROP,
+  stationDrop,
+} from './simulation/theater.js'
 import { engaged } from './simulation/operations.js'
-import { activeFronts, closestFront } from './simulation/fronts.js'
+import { activeFronts, bluePressure, closestFront } from './simulation/fronts.js'
 import { teams } from './catalog.js'
 import { button } from './interface.js'
 
@@ -24,6 +32,7 @@ export function tacticalHUD() {
       <button data-act="nextFront" title="Cycle active battles (N)"><strong></strong><small></small></button>
       <canvas class="radar" aria-label="Live Alpha Centauri front. Click a battle to follow it."></canvas>
       <div class="local-counts"><span></span><small>On station</small><span></span></div>
+      <div class="local-counts pressure" title="Based on hull, shields, distance from the line and doctrine" hidden><span></span><small>Pressure</small><span></span></div>
     </section>`
 }
 
@@ -223,23 +232,24 @@ export function radar(canvas, war, selected = -1, large = false, preview = null)
       dot(ctx, u, v, r * 0.85, '#fff2c4')
     }
     if (large) {
-      const right = n.supply ? n.x < 0 : x > w * 0.55
-      const tx = right ? Math.max(61, Math.min(u, x) - 10) : Math.min(w - 61, Math.max(x, u) + 10)
-      let ty = y + 3
-      if (n.id === 0 || n.id === 2) ty = y + 21
-      if (n.supply) ty = y - 3
+      // Measure the actual text so a narrow display can keep the gate
+      // and supply port labels on separate rows, clear of their markers.
+      const small = w < 405
+      const right = n.supply ? n.x < 0 : x > w * (small ? 0.5 : 0.55)
+      ctx.font = w < 300 ? '600 12px Condensed, sans-serif' : '600 13px Condensed, sans-serif'
       ctx.textAlign = right ? 'right' : 'left'
-      ctx.font = '600 13px Condensed, sans-serif'
+      const length = ctx.measureText(frontNames[n.id]).width
+      const edge = length + 5
+      const tx = right ? Math.max(edge, Math.min(u, x) - 9) : Math.min(w - edge, Math.max(x, u) + 9)
+      let ty = y + 4
+      if (!small && (n.id === 0 || n.id === 2)) ty = y + 21
+      if (n.supply && Math.abs(tx - x) < 6) ty = y + (y < h / 2 ? -8 : 17)
       ctx.lineWidth = 3.5
       ctx.strokeStyle = '#041120'
       ctx.strokeText(frontNames[n.id], tx, ty)
       ctx.fillStyle = c
       ctx.fillText(frontNames[n.id], tx, ty)
-      contacts.push([
-        tx + ((right ? -1 : 1) * ctx.measureText(frontNames[n.id]).width) / 2,
-        ty - 5,
-        n.id,
-      ])
+      contacts.push([tx + ((right ? -1 : 1) * length) / 2, ty - 5, n.id])
     }
     if (highlighted) {
       ctx.strokeStyle = white
@@ -276,16 +286,29 @@ export function updateScope(war, view, skipping) {
     view.radar === false
   const next = document.querySelector('[data-act="cycle"]')
   if (next) next.hidden = skipping || war.contact < 0
-  if (scope.hidden) return
+  if (skipping || war.contact < 0 || view.system !== 1 || view.distance > 48000) return -1
   const { x, y, z } = view.focus
-  const id = view.mode === 'Front' ? view.front : closestFront(war, x, z, y)
+  const id =
+    view.front >= 0 && (view.mode === 'Front' || view.mode === 'Director')
+      ? view.front
+      : closestFront(war, x, z, y)
+  if (scope.hidden) return id
   const n = war.nodes[id]
   scope.querySelector('strong').textContent = frontNames[id]
   scope.querySelector('small').textContent = activeFronts(war).length + ' live · N ›'
   const pair = scope.querySelectorAll('.local-counts span')
   pair[0].textContent = fmt(n.presence[0])
   pair[1].textContent = fmt(n.presence[1])
+  const share = bluePressure(war, n)
+  const balance = scope.querySelector('.pressure')
+  balance.hidden = share === null
+  if (share !== null) {
+    pair[2].textContent = share + '%'
+    pair[3].textContent = 100 - share + '%'
+    balance.style.setProperty('--split', share + '%')
+  }
   radar(scope.querySelector('canvas'), war, id)
+  return id
 }
 
 export function strategicLayer(war, view) {
@@ -322,7 +345,7 @@ export function strategicLayer(war, view) {
     const n = war.nodes[id]
     const control = paint(n),
       contact = hot(war, n)
-    const [sx, sy] = project(n.x, n.y, n.z - 370)
+    const [sx, sy] = project(n.x, n.y, n.z - stationDrop)
     const [x, y] = project(n.line, n.y, n.z)
     const gate = id === 0 || id === 2
     const r = gate ? 6 : 4

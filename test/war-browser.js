@@ -198,6 +198,20 @@ try {
   await click('map')
   await ready('#strategic-radar')
   assert.equal(await p.$$eval('.maplist button', (items) => items.length), 13)
+  // Both actions used to fall below the fold on a 1366 × 768 laptop.
+  const fits = await p.$eval('dialog[open]', (panel) => {
+    const actions = panel.querySelectorAll('.planning button')
+    return (
+      actions.length === 2 &&
+      panel.scrollWidth <= panel.clientWidth + 1 &&
+      panel.scrollHeight <= panel.clientHeight + 1 &&
+      [...actions].every((button) => {
+        const r = button.getBoundingClientRect()
+        return button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
+      })
+    )
+  })
+  assert.ok(fits, 'War map actions should be visible without scrolling')
   await capture('front-command')
   await click('sector-7')
   await p.waitForFunction(() => document.querySelector('#scope strong')?.textContent === 'Haven')

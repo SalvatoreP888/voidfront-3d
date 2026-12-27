@@ -1,3 +1,4 @@
+import { stations } from './formation.js'
 import { bases, frontStep, frontOrder, gateX, LIVE, DEAD, depots, depotFor } from './theater.js'
 
 // The line is a set of moving rendezvous in the ecliptic, one for each sector.
@@ -38,7 +39,6 @@ export const fronts = () =>
       // Nearby contacts for detached wings looking to close an empty patch.
       scouts: [[], []],
       centroid: [0, 0, 0, 0],
-      seats: [0, 0],
     }
   })
 export function sectorAt(x, y, z = 0) {
@@ -52,8 +52,18 @@ export function sectorAt(x, y, z = 0) {
   if (Math.abs(x) > gateX - 13600 && Math.abs(y) < 13600) return x < 0 ? 0 : 2
   return frontOrder[clamp(Math.round(y / frontStep) + 4, 0, 8)]
 }
+export function advancingSide(n) {
+  const side = n.velocity > 0 ? 0 : 1
+  return !n.supply && Math.abs(n.velocity) > 19 && n.presence[side] ? side : -1
+}
 export function activeFronts(war) {
   return frontOrder.concat(depots, [0, 2]).filter((id) => war.tick - war.nodes[id].last < 120)
+}
+// Capturing Concord needs our home gate. Capturing the opposite gate
+// then needs Concord. Sending a relief force is always allowed.
+export function supplyBlock(nodes, side, to) {
+  const required = to === 1 ? side * 2 : to === 2 - side * 2 ? 1 : -1
+  return required >= 0 && nodes[required].owner !== side * 2 - 1 ? required : -1
 }
 export function closestFront(war, x, y, z) {
   let id = 1,
@@ -108,34 +118,27 @@ export function plan(war, side, count, initial) {
   return result
 }
 
-// Opposing wings approach a sector along several distinct bearings. The
-// central line, a high and low screen and sweeping flanks meet at different
-// elevations and depths. The posts are relative to the moving battle line.
-const bearings = [
-  [0, 0, 0],
-  [-1970, 2820, 1090],
-  [2190, -2740, -550],
-  [2150, 1410, -2960],
-  [-1720, -1170, 3140],
-  [-2820, -3190, -1630],
-  [2710, 3240, 1940],
-]
-const pattern = [0, 1, 2, 3, 4, 0, 5, 6, 0, 3, 4, 1, 2]
+// Berths stay with their wings. Fill a vacancy without sliding the rest of
+// the line along every time a group is lost, detached or reinforced.
 export function post(war, wing, id) {
-  const n = war.nodes[id]
-  const k = n.seats[wing.side]++
-  const point = pattern[k % pattern.length]
+  const { sites, width, height } = stations(war.strength)
+  const taken = []
+  for (const g of war.wings) {
+    if (g !== wing && g.site === id && g.side === wing.side && g.crew !== 0 && g.berth != null)
+      taken[g.berth] = true
+  }
+  let k = 0
+  while (taken[k]) k++
+  const { y, z } = sites[k % sites.length]
+  const layer = Math.floor(k / sites.length)
   const phase = id * 1.431
-  const [depth, lateral, altitude] = bearings[point]
-  const c = Math.cos(phase),
-    s = Math.sin(phase)
-  const radius = k < 5 ? 0 : Math.sqrt((k * 0.61803398875) % 1) * 1450
-  const angle = k * 2.3999632297 + phase
-  const f = (n.supply || id === 0 || id === 2 ? 0.68 : 1) * war.dispersion
   wing.site = id
-  wing.lateral = (lateral * c + altitude * s + radius * Math.cos(angle)) * f
-  wing.height = (altitude * c - lateral * s + radius * Math.sin(angle)) * f
-  wing.depth = (depth * (id % 2 ? 1 : -1) + Math.sin(angle) * radius * 0.4) * f
+  wing.berth = k
+  wing.lateral = y + (layer % 2) * width * 0.38
+  wing.height = z + (layer % 2) * height * 0.39
+  // Cant both lines together instead of running their bows into each other.
+  wing.depth =
+    y * 0.18 * Math.cos(phase) + z * 0.22 * Math.sin(phase) - (1 - 2 * wing.side) * layer * 610
   wing.changed = war.tick
 }
 export function assignWing(war, side, site) {
@@ -203,14 +206,19 @@ export function survey(war, countMember) {
     n.scouts[0].length = n.scouts[1].length = 0
     n.centroid.fill(0)
   }
-  for (const g of war.wings) g.alive = g.onStation = 0
+  for (const g of war.wings) {
+    g.crew = g.alive = g.onStation = 0
+    g.leading = -300
+  }
   for (let i = 0; i < war.n; i++) {
     if (a.phase[i] === DEAD) continue
     const s = a.side[i],
       g = war.wings[a.group[i]]
+    g.crew++
     if (g.operation) countMember(war, g, i)
     if (!a.order[i]) {
       g.alive++
+      g.leading = Math.max(g.leading, a.slotX[i] * (1 - 2 * s))
       war.nodes[g.site].assigned[s]++
     }
     if (a.phase[i] !== LIVE) continue
@@ -265,28 +273,40 @@ export function survey(war, countMember) {
 
 export function positions(war) {
   const a = war.a
+  const time = war.tick / 60
   for (const g of war.wings) {
     const n = war.nodes[g.site]
     const side = g.side,
       sign = 1 - 2 * side
     const formation = war.config.fleets[side].formation
+    g.sweep = g.screen = 0
     if (g.via) {
       g.gx = g.via[0] + g.depth
       g.gy = g.via[1] + g.lateral
-      g.gz = clamp(g.via[2] + g.height, -war.depth + 620, war.depth - 620)
+      g.gz = clamp(g.via[2] + g.height, -war.depth + 900, war.depth - 900)
       g.drift = 0
       continue
     }
     const anchored = g.operation ? g.guard : g.pinned || (g.spearhead && war.objective[side] >= 0)
-    const curve = [-0.145, 0, 0.155][formation] * Math.abs(g.lateral)
+    const curve = [-1, 0, 1][formation] * Math.min(106, Math.abs(g.lateral) * 0.019)
     const offset = anchored ? n.x : n.line
+    // If the screen has been lost the next rank takes its place.
+    const stepUp = g.alive ? clamp(30 - g.leading, 0, 198) : 0
+    const standOff = [615, 496, 714][war.stance[side]] - stepUp
     g.drift = anchored ? 0 : n.velocity
-    g.gx = offset + g.depth + sign * (curve - 200)
+    g.gx = offset + g.depth + sign * (curve - standOff)
     g.gy = n.y + g.lateral
     g.gz = n.z + g.height
-    if (anchored || g.operation || !g.onStation || !n.scouts[1 - side].length) continue
-    // Non-engaged escorts cross a local gap to face a real enemy. They never
-    // home in on the average of all enemy positions across the solar system.
+    if (anchored) continue
+    // Steam past the other line, turn together, then come back on the
+    // reciprocal course. Adjacent divisions launch their screens in waves.
+    const tack = time * 0.102 + n.id * 1.31
+    g.gy += sign * 680 * Math.sin(tack)
+    g.sweep = sign * 69.36 * Math.cos(tack)
+    g.screen = Math.sin(time * 0.34 + g.berth * 1.76 + n.id + side * 1.29)
+    if (g.operation || !g.onStation || !n.scouts[1 - side].length) continue
+    // Wings on a quiet flank can wheel in to help, but keep their original
+    // frontage. A single straggler cannot pull every wing off its station.
     let nearest = -1,
       best = Infinity
     for (const i of n.scouts[1 - side]) {
@@ -296,41 +316,51 @@ export function positions(war) {
         nearest = i
       }
     }
-    if (nearest < 0 || best < 1880 ** 2) continue
-    const u = Math.min(0.86, 1 - 1000 / Math.sqrt(best))
-    g.gx += clamp((a.x[nearest] - g.gx) * u, -1870, 1870)
+    if (nearest < 0 || best < 1780 ** 2) continue
+    const gap = Math.sqrt(best)
+    const u = Math.min(0.48, (gap - 1780) / gap, 1620 / gap)
     g.gy += (a.y[nearest] - g.gy) * u
     g.gz += (a.z[nearest] - g.gz) * u
   }
   war.engine.positions(war)
 }
 
+const pressureFactor = [1, 1.16, 0.92]
+const force = (war, n, side) => n.force[side] * pressureFactor[war.stance[side]]
+
+// The radar and dispatch preview use the same local balance as the line.
+// Gates and supply stations have a fixed location and no front pressure.
+export function bluePressure(war, n) {
+  if (!frontOrder.includes(n.id)) return null
+  const left = force(war, n, 0),
+    right = force(war, n, 1)
+  return left + right > 0 ? Math.round((100 * left) / (left + right)) : null
+}
+
 export function advance(war) {
-  const [blue, orange] = war.stance.map((s) => [1, 1.16, 0.92][s])
   for (const id of frontOrder) {
     const n = war.nodes[id]
-    const left = n.force[0] * blue,
-      right = n.force[1] * orange
+    const left = force(war, n, 0),
+      right = force(war, n, 1)
     let want = 0
     if (n.first >= 0 && left + right > 0) {
       const pressure = (left - right) / (left + right)
-      const decisiveness = left * right ? 820 : 1970
-      const bias = clamp(pressure * 2.3, -1, 1)
+      const decisiveness = left * right ? 108 + 244 * Math.abs(pressure) : 820
+      const bias = clamp(pressure * 2.46, -1, 1)
       // After a breakthrough the remaining forces exploit it until the next
       // rally point. A flanking relief force can then push them back again.
       want = decisiveness * bias
       if (!left || !right) {
         const forward = (n.line - n.x) * Math.sign(want)
         const owner = left ? -1 : 1
-        if (n.owner !== owner && forward > 200) want = -Math.sign(want) * Math.min(forward, 1320)
+        if (n.owner !== owner && forward > 200) want = -Math.sign(want) * Math.min(forward, 650)
       }
     } else if (!left && !right) want = clamp((n.x - n.line) * 0.18, -1350, 1350)
-    n.velocity += (want - n.velocity) * 0.23
+    n.velocity += (want - n.velocity) * 0.091
     const next = n.line + n.velocity * 0.2
     n.line = clamp(next, n.x - maxPush, n.x + maxPush)
     if (n.line !== next) n.velocity = 0
   }
-  positions(war)
 }
 
 // Every two seconds, commanders can peel off a fraction of their wings.

@@ -12,7 +12,7 @@ const server = createServer((req, res) => {
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
 const browser = await puppeteer.launch({
   executablePath: process.env.CHROME_BIN || '/usr/bin/chromium',
-  args: ['--no-sandbox', '--enable-unsafe-swiftshader'],
+  args: ['--no-sandbox', process.env.NO_WEBGL ? '--disable-webgl' : '--enable-unsafe-swiftshader'],
 })
 const errors = []
 const p = await browser.newPage()
@@ -42,6 +42,10 @@ async function capture(name) {
 }
 async function battleStarted() {
   await p.waitForFunction(() => document.querySelector('#time')?.textContent > '00:00:05')
+  if (process.env.NO_WEBGL) {
+    assert.ok(await p.evaluate(() => !!document.getElementById('space').getContext('2d')))
+    return
+  }
   assert.ok(
     await p.evaluate(() => {
       const gl = document.getElementById('space').getContext('webgl2')

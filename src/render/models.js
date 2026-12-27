@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { CanvasRenderer } from './canvas.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { assetsReady, bytes, custom, modelKey, models } from '../assets.js'
@@ -255,16 +256,17 @@ let studio
 const photoCache = new Map()
 export function studioRenderer() {
   if (studio) return studio
-  const renderer = new T.WebGLRenderer({
-    antialias: true,
-    alpha: true,
-    powerPreference: 'low-power',
-  })
-  renderer.setClearColor(0, 0)
+  const canvas = document.createElement('canvas')
+  const options = { antialias: true, alpha: true, powerPreference: 'low-power' }
+  const gl = canvas.getContext('webgl2', options)
+  const renderer = gl
+    ? new T.WebGLRenderer({ canvas, context: gl, ...options })
+    : new CanvasRenderer(canvas)
+  if (gl) renderer.setClearColor(0, 0)
   const scene = new T.Scene()
   const camera = new T.PerspectiveCamera(28, 1, 0.01, 30)
   const matrix = new T.Matrix4()
-  studio = { renderer, scene, camera, matrix }
+  studio = { renderer, scene, camera, matrix, gl }
   return studio
 }
 export function forgetPhotos() {

@@ -29,7 +29,7 @@ macro_rules! staged {
 
 staged! {
     x:f32, y:f32, z:f32, vx:f32, vy:f32, vz:f32,
-    target:i32, fireAt:i32, ready:i32, energy:f32, gun:u8, order:u8, focus:u8
+    target:i32, fireAt:i32, ready:i32, reload:i32, energy:f32, gun:u8, order:u8, focus:u8
 }
 
 impl World {

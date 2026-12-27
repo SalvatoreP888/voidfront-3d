@@ -182,20 +182,23 @@ export function halo(color, width, alpha, star = false) {
   plane.scale.setScalar(width)
   return plane
 }
-export function sphere(map, r, color, star, earth, alien) {
+export function sphere(map, r, color, star = false) {
+  const earth = map === 'earth'
+  const ocean = earth || map === 'pelagos'
   const material = new T.ShaderMaterial({
     uniforms: {
       ground: { value: texture(map) },
       lightDir: { value: new T.Vector3() },
       tint: { value: new T.Color(color || 0x363c48) },
-      clouds: { value: earth ? texture('clouds') : null },
+      clouds: { value: ocean ? texture('clouds') : null },
       cities: { value: earth ? texture('cities') : null },
       time: { value: 0 },
     },
     defines: {
       ...(earth ? { EARTH: 1 } : {}),
       ...(star ? { STAR: 1 } : {}),
-      ...(alien ? { ALIEN: 1 } : {}),
+      ...(map === 'nidus' ? { ALIEN: 1 } : {}),
+      ...(ocean ? { OCEAN: 1 } : {}),
     },
     vertexShader: planetVertex,
     fragmentShader: `
@@ -226,9 +229,9 @@ export function sphere(map, r, color, star, earth, alien) {
           float day=smoothstep(-.14,.13,l);
           float air=pow(limb,3.);
           #ifdef ALIEN
-            c=mix(c,c*vec3(1.27,.55,.42),.83);
+            vec3 magma=c*smoothstep(.69,.96,c.r);
           #endif
-          #ifdef EARTH
+          #ifdef OCEAN
             float cloud=texture2D(clouds,st+vec2(time*.00054,0.)).r;
             float water=smoothstep(.02,.25,c.b-c.r);
             float glint=pow(max(0.,dot(reflect(-lightDir,normal),v)),64.);
@@ -241,7 +244,7 @@ export function sphere(map, r, color, star, earth, alien) {
             c+=texture2D(cities,st).rgb*vec3(1.12,.84,.62)*(1.-day);
           #endif
           #ifdef ALIEN
-            c+=vec3(.28,.045,.006)*(1.-day)*smoothstep(.79,.89,texture2D(ground,st).r);
+            c+=magma*(.70-.58*day);
           #endif
         #endif
         gl_FragColor=vec4(c,1.);
@@ -305,24 +308,31 @@ export function sphere(map, r, color, star, earth, alien) {
   }
   return mesh
 }
-function rings(r) {
-  const g = new T.RingGeometry(1.27 * r, 2.2 * r, 100, 1)
+const ringSystems = {
+  Saturn: { outer: 2.2, tint: 0xead0a0, tilt: 0.47 },
+  Caelum: { outer: 1.96, tint: 0xc6e5f8, tilt: -0.72 },
+  'The Maw': { outer: 2.3, tint: 0xca94ff, tilt: 1.03 },
+}
+function rings(r, spec) {
+  const g = new T.RingGeometry(1.27 * r, spec.outer * r, 128, 1)
   const m = new T.ShaderMaterial({
+    uniforms: { dustTint: { value: new T.Color(spec.tint) } },
     vertexShader: planetVertex,
     transparent: true,
     depthWrite: false,
     side: T.DoubleSide,
     fragmentShader: `
       varying vec2 st;
+      uniform vec3 dustTint;
       void main(){
         float s=length(st-.5)*2.;
         float dust=.59+.15*sin(s*91.)+.1*sin(s*312.)+.13*sin(s*506.);
         dust*=1.-.95*step(.808,s)*step(s,.831);
-        gl_FragColor=vec4(.91,.81,.62,dust);
+        gl_FragColor=vec4(sqrt(dustTint),dust);
       }`,
   })
   const mesh = new T.Mesh(g, m)
-  mesh.rotation.x = 1.12
+  mesh.rotation.x = Math.PI / 2
   return mesh
 }
 function orbit(r) {
@@ -413,8 +423,13 @@ export class Space {
       isStar = false,
       parent,
     ) => {
-      const mesh = sphere(map, r, color, isStar, map === 'earth', name === 'The Nidus')
-      if (map === 'saturn') mesh.add(rings(r))
+      const mesh = sphere(map, r, color, isStar)
+      // Tilt the spin axis once. The rings stay in the equatorial plane
+      // while the surface rotates under them.
+      const ring = ringSystems[name]
+      mesh.rotation.order = 'ZXY'
+      mesh.rotation.z = ring?.tilt ?? (map === 'keystone' ? -0.36 : 0.17)
+      if (ring) mesh.add(rings(r, ring))
       const path = distance ? orbit(distance) : null
       if (path) group.add(path)
       group.add(mesh)
@@ -477,7 +492,6 @@ export class Space {
       }
       mesh.material.uniforms.time.value = seconds
       mesh.rotation.y = seconds * (0.006 + 5 / r)
-      mesh.rotation.z = 0.17
     }
     group.updateMatrixWorld()
   }

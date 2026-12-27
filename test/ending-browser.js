@@ -23,16 +23,16 @@ try {
   await click('launch')
   await battleStarted()
   await select('speed', 240)
-  // The small, seeded war reaches its three-stronghold win at 01:24:00.
+  // The small, seeded war is decided on points at the 01:45:00 ceasefire.
   // Leave enough time for a click even on a slow software renderer.
-  await p.waitForFunction(() => document.querySelector('#time')?.textContent >= '01:20:00', {
+  await p.waitForFunction(() => document.querySelector('#time')?.textContent >= '01:39:00', {
     timeout: 175000,
   })
   await p.keyboard.press('l')
   await p.waitForSelector('#film-clock')
   await p.waitForSelector('#outcome', { timeout: 90000 })
   assert.match(await text('#outcome'), /Xenohive victory/)
-  assert.match(await text('.closing-label'), /01:24:00/)
+  assert.match(await text('.closing-label'), /01:45:00/)
   assert.ok(await text('.epilogue aside'))
   await wait(2200)
   await capture('closing-shot')
@@ -42,7 +42,7 @@ try {
   assert.ok(await p.$eval('#dialog', (el) => el.scrollWidth <= el.clientWidth + 1))
   await p.keyboard.press('Escape')
   await p.waitForSelector('[data-act=again]')
-  assert.match(await text('#dialog'), /All three Centauri strongholds held/)
+  assert.match(await text('#dialog'), /Centauri control at ceasefire/)
   await click('timeline')
   await p.waitForSelector('#history-chart')
   assert.ok(await p.$eval('[data-seek=watch]', (el) => !el.disabled))

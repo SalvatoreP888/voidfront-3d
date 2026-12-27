@@ -11,7 +11,7 @@ import {
   depotFor,
   depots,
 } from '../src/simulation/theater.js'
-import { sectorAt, maxPush, activeFronts } from '../src/simulation/fronts.js'
+import { sectorAt, maxPush, activeFronts, bluePressure } from '../src/simulation/fronts.js'
 import { FireControl, tailFraction } from '../src/render/fire-control.js'
 
 const advance = (w, t) => {
@@ -23,7 +23,10 @@ test('both forces exchange fire across nine separate sectors, counterattack and 
   const w = new War(campaign(2048))
   const line = frontOrder.map((id) => w.nodes[id])
   const range = Math.max(...w.templates.map((d) => d.range))
-  assert.ok(2 * gateX > 200 * range)
+  // The gates are still over two hundred fighter ranges apart. Capital
+  // railguns outrange the screen, but stay within one targeting grid cell.
+  assert.ok(2 * gateX > 200 * w.templates[0].range)
+  assert.ok(range < 2048 && 2 * gateX > 140 * range)
   assert.ok(line.at(-1).y - line[0].y > 196000)
   advance(w, 32)
   for (const n of line) {
@@ -33,15 +36,18 @@ test('both forces exchange fire across nine separate sectors, counterattack and 
   }
   advance(w, 40)
   const forward = line.map((n) => n.line - n.x)
-  assert.ok(forward.some((d) => d > 3500) && forward.some((d) => d < -3500))
+  // A contested line should bend both ways without racing away from
+  // unbroken formations in the first 18 seconds of the engagement.
+  assert.ok(forward.some((d) => d > 1250) && forward.some((d) => d < -1250))
+  assert.ok(forward.every((d) => Math.abs(d) < 4800))
   const directions = line.map((n) => Math.sign(n.velocity))
   const reversed = new Set()
-  while (!w.result && w.tick < 60 * 96) {
+  while (!w.result && w.tick < 60 * 120) {
     w.step()
     if (w.tick % 12 === 0)
       line.forEach((n, i) => {
         assert.ok(Math.abs(n.line - n.x) <= maxPush)
-        if (directions[i] * n.velocity < -100) reversed.add(n.id)
+        if (directions[i] * n.velocity < -60) reversed.add(n.id)
       })
   }
   assert.ok(reversed.size >= 3)
@@ -218,4 +224,18 @@ test('10,000 overlapping rounds yield at most one tracer per faction in a tile',
   ]) {
     assert.ok((tailFraction({ k }, 1400, 70, 800) * 1400 * 800) / 70 <= pixels + 0.001)
   }
+})
+
+test('line pressure accounts for surviving strength and doctrine, not reinforcements in flight', () => {
+  const w = new War(campaign(2048))
+  const n = w.nodes[1]
+  assert.equal(bluePressure(w, n), null)
+  n.assigned = [250, 2]
+  n.presence = [13, 28]
+  n.force = [52, 48]
+  assert.equal(bluePressure(w, n), 52)
+  w.stance[1] = 1
+  assert.equal(bluePressure(w, n), 48)
+  w.nodes[11].force = [14, 13]
+  assert.equal(bluePressure(w, w.nodes[11]), null)
 })

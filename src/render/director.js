@@ -7,25 +7,45 @@ import {
   frontNames,
   systemNames,
 } from '../simulation/theater.js'
-import { sectorAt } from '../simulation/fronts.js'
+import { advancingSide, sectorAt } from '../simulation/fronts.js'
 import { acquire, track } from './torpedo.js'
 
 // The cut list is in simulation seconds. Camera paths use the same clock as
 // the ships, so pausing freezes a flyby and replays work at any selected rate.
-const cuts = [
-  ['Engagement', 3.8],
-  ['Guns', 3.2],
-  ['Pass', 3.45],
-  ['Torpedo', 2.47],
-  ['Pursuit', 2.93],
-  ['Broadside', 4.15],
-  ['Deck', 3.1],
-  ['Front', 3.9],
-  ['Raid', 4.4],
-  ['Impact', 3.1],
-  ['Screen', 4.8],
+const contact = [
+  ['Engagement', 4.8],
+  ['Guns', 3.65],
 ]
-const loop = cuts.reduce((sum, [, seconds]) => sum + seconds, 0)
+const pursuit = [
+  ['Pass', 3.5],
+  ['Torpedo', 2.47],
+  ['Pursuit', 3.25],
+]
+const battery = [
+  ['Broadside', 4.55],
+  ['Deck', 3.1],
+]
+const wide = ['Front', 3.6]
+const raid = [
+  ['Raid', 4.4],
+  ['Impact', 3.4],
+]
+const screen = ['Screen', 5.2]
+// Cut in short sequences. Later rotations change the order of the scenes
+// while retaining the time window for an actual relief flight to arrive.
+const sequences = [
+  [...contact, ...pursuit, ...battery, wide, ...raid, screen],
+  [...contact, ...pursuit, screen, ...raid, wide, ...battery],
+  [...contact, ...pursuit, wide, ...battery, screen, ...raid],
+]
+const loop = sequences[0].reduce((sum, [, seconds]) => sum + seconds, 0)
+const followUp = {
+  Guns: 'Engagement',
+  Torpedo: 'Pass',
+  Pursuit: 'Torpedo',
+  Deck: 'Broadside',
+  Impact: 'Raid',
+}
 const limit = (n, min = 0, max = 1) => (n < min ? min : n > max ? max : n)
 const smooth = (v) => v * v * (3 - 2 * v)
 const ease = (v) => v * 0.38 + smooth(v) * 0.62
@@ -35,7 +55,13 @@ const medium = (kind) => kind === 'Engagement' || kind === 'Screen' || kind === 
 
 // Prefer a live exchange over a sector with high cumulative losses. Return
 // to an earlier location only after seeing the fighting on another flank.
-function selectFront(war, kind, take, prior) {
+function selectFront(war, kind, take, previous) {
+  const prior = previous?.front ?? -1
+  // Finish an exchange at the same location while both lines are active.
+  if (prior >= 0 && followUp[kind] === previous.kind) {
+    const n = war.nodes[prior]
+    if (war.tick - n.last < 60 && n.firing[0] && n.firing[1]) return prior
+  }
   const hot = war.nodes.filter((n) => war.tick - n.last < 120)
   if (!hot.length) {
     for (const n of war.nodes) if (n.presence[0] + n.presence[1]) hot.push(n)
@@ -44,12 +70,17 @@ function selectFront(war, kind, take, prior) {
     let value = Math.sqrt(n.firing[0] * n.firing[1]) + (n.firing[0] + n.firing[1]) * 0.15
     if (war.tick - n.last < 15) value += 18
     if (kind === 'Raid' && (n.supply || n.id === 0 || n.id === 2)) value = (value + 200) * 18
-    if (n.id === prior && kind !== 'Guns') value *= 0.35
+    if (n.id === prior) value *= 0.35
+    if (kind === 'Broadside' && n.firing[0] && n.firing[1] && advancingSide(n) >= 0) {
+      value *= 1 + Math.min(3, Math.abs(n.velocity) / 48)
+    }
+    // A 1,860-unit gate fills the gap between the columns. Keep gate
+    // approaches for the raid and use the open line for the fleet view.
+    if (kind === 'Screen' && (n.id === 0 || n.id === 2)) value *= 0.1
     return value
   }
   hot.sort((a, b) => rank(b) - rank(a))
-  if (kind === 'Guns' && prior >= 0 && war.tick - war.nodes[prior].last < 60) return prior
-  const top = kind === 'Raid' || kind === 'Engagement' ? 1 : 4
+  const top = medium(kind) || kind === 'Broadside' ? 1 : 4
   return hot[take % Math.min(top, hot.length)]?.id ?? 1
 }
 
@@ -105,8 +136,7 @@ function underFire(w, front, pinned) {
 
 function action(w, shot, pinned) {
   const a = w.a
-  const endangered =
-    shot.kind === 'Impact' || shot.kind === 'Broadside' ? underFire(w, shot.front, pinned) : -1
+  const endangered = shot.kind === 'Impact' ? underFire(w, shot.front, pinned) : -1
   if (endangered >= 0) shot.front = sectorAt(a.x[endangered], a.y[endangered], a.z[endangered])
   const n = w.nodes[shot.front]
   let pick = endangered,
@@ -114,13 +144,14 @@ function action(w, shot, pinned) {
   const prefer = (shot.take + (shot.kind === 'Guns' ? 1 : 0)) % 2
   const chase = shot.kind === 'Pursuit'
   const blast = shot.kind === 'Impact'
+  const opening = shot.kind === 'Engagement'
   // Resolve both ends of an actual exchange. This uses simulation state, so
   // hiding tracers or changing graphics quality never removes a candidate.
   for (let i = 0; endangered < 0 && i < w.n; i++) {
     if (a.phase[i] !== LIVE) continue
     const fired = w.tick - a.fireAt[i]
     const hit = w.tick - a.hitAt[i]
-    if (fired > 125 && hit > 125) continue
+    if (fired > 125 && hit > 125 && !opening) continue
     if (sectorAt(a.x[i], a.y[i], a.z[i]) !== n.id) continue
     const target = a.target[i]
     const duel = target >= 0 && a.phase[target] === LIVE
@@ -131,6 +162,13 @@ function action(w, shot, pinned) {
     const health = blast ? 1 / (0.16 + hp) : limit(hp * 1.6, 0.15, 1)
     let score = (a.r[i] + (chase ? 10 : 0)) * health * orbit
     if (a.side[i] === prefer) score *= 1.38
+    if (opening) {
+      // Establish scale with a living capital in the foreground, looking
+      // down the length of its formation as the first batteries open up.
+      score *= (a.r[i] / 30) ** 2
+      if (a.y[i] < n.y - 500) score *= 0.4
+      if (Math.abs(a.z[i] - n.z) > 1700) score *= 0.5
+    }
     if (duel) score *= 2.15
     if (chase) {
       const enemySpeed = duel ? Math.hypot(a.vx[target], a.vy[target], a.vz[target]) : 0
@@ -142,6 +180,12 @@ function action(w, shot, pinned) {
       if (duel && speed > 100 ** 2 && speed < 745 ** 2 && enemySpeed < 800) score *= 2.7 + alignment
       if (d.bp.kind < 3) score *= 1.38
       if (hit < 15) score *= 1.35
+    }
+    if (shot.kind === 'Broadside' && duel) {
+      // Keep the battery in profile as the two columns pass one another.
+      const crossing = Math.abs(a.vy[i]) / (1 + Math.sqrt(speed))
+      score *= (1 + Math.min(6, d.battery.length) * 0.5) * (0.4 + crossing) * health
+      if (a.reload[i] < w.tick + 45) score *= 1.7
     }
     if (shot.kind === 'Deck') {
       // Look for a capital ship already bearing down on a living target.
@@ -187,6 +231,16 @@ function action(w, shot, pinned) {
   const j = a.target[pick]
   shot.hero = pick
   shot.enemy = j
+  if (shot.kind === 'Screen') {
+    // A frontage extends several thousand units. Frame one real exchange,
+    // then sail along the line instead of chasing each change of target.
+    const duel = j >= 0 && a.phase[j] === LIVE
+    shot.line = {
+      x: (duel ? (a.x[pick] + a.x[j]) / 2 : n.fireX) - n.line,
+      y: duel ? (a.y[pick] + a.y[j]) / 2 : a.y[pick],
+      z: duel ? (a.z[pick] + a.z[j]) / 2 : a.z[pick],
+    }
+  }
   shot.sign = a.side[pick] === 0 ? 1 : -1
   const duel = j >= 0 && a.phase[j] === LIVE
   const dx = duel ? a.x[j] - a.x[pick] : a.vx[pick]
@@ -195,13 +249,15 @@ function action(w, shot, pinned) {
   shot.bearing = Math.atan2(-dx, -dy)
   shot.elevation = limit(Math.atan2(-dz, Math.hypot(dx, dy)), -0.83, 0.82)
   shot.heading = Math.atan2(-a.vx[pick], -a.vy[pick])
+  // Dolly past the flank that puts the opposing battery beyond the hull.
+  shot.turn = Math.sin(shot.bearing - shot.heading) < 0 ? -1 : 1
   shot.lift = limit(Math.atan2(-a.vz[pick], Math.hypot(a.vx[pick], a.vy[pick])), -0.78, 0.78)
 }
 
 function cue(c, w, id, kind, u, take = 0, side = 0) {
   const change = id !== c.segment
   if (change) {
-    const prior = c.front
+    const prior = c.shot
     const shot = (c.shot = { kind, take, hero: -1, sign: 1, front: -1, enemy: -1 })
     c.segment = id
     if (w.contact >= 0 && kind !== 'Front') {
@@ -213,6 +269,21 @@ function cue(c, w, id, kind, u, take = 0, side = 0) {
     } else if (kind !== 'Front' && kind !== 'Gate') {
       shot.hero = w.flag[side]
       shot.sign = side ? -1 : 1
+    }
+    if (shot.front >= 0) {
+      const n = w.nodes[shot.front]
+      const advance = advancingSide(n)
+      // Freeze the report for this shot. Do not flicker when the line wavers.
+      shot.report =
+        w.tick - n.last >= 120
+          ? 'Standing by'
+          : n.supply
+            ? 'Supply raid'
+            : advance >= 0
+              ? advance
+                ? 'Orange advancing'
+                : 'Blue advancing'
+              : 'Alpha Centauri'
     }
     c.front = shot.front
     c.snap = true
@@ -227,7 +298,7 @@ function cue(c, w, id, kind, u, take = 0, side = 0) {
 // In longer campaigns follow the next relief flight all the way from
 // the home system to its actual drop point. A sector lock or a manual
 // cut takes precedence. An exhausted fleet has no convoy to photograph.
-const convoyLength = cuts.slice(1, 5).reduce((length, cut) => length + cut[1], 0)
+const convoyLength = sequences[0].slice(0, 4).reduce((length, cut) => length + cut[1], 0)
 function reliefFlight(w, start) {
   const a = w.a
   let hero = -1,
@@ -304,13 +375,14 @@ function sequence(c, b, t) {
   if (allowFlight && flight && c.segment && t < flight.end && active(b, flight.hero))
     return escort(c, b, t, flight)
   const cycle = Math.floor(age / loop)
+  const cuts = sequences[cycle % sequences.length]
   let btime = age - cycle * loop
   for (let i = 0; i < cuts.length; i++) {
     const [kind, length] = cuts[i]
     if (btime < length || i === cuts.length - 1) {
       const local = kind === 'Front' && c.pinnedFront >= 0 ? 'Screen' : kind
       const key = cycle * cuts.length + i
-      if (allowFlight && cycle > 0 && kind === 'Guns' && c.segment !== key && btime < 0.4) {
+      if (allowFlight && cycle > 0 && kind === 'Engagement' && c.segment !== key && btime < 0.4) {
         const convoy = reliefFlight(b, t - btime)
         if (convoy) return escort(c, b, t, convoy)
       }
@@ -417,7 +489,7 @@ export function directWar(c, b, t) {
   c.setSystem(shot.front < 0 && active(b, hero) ? a.system[hero] : 1)
   if (shot.front >= 0) {
     c.caption = frontNames[shot.front]
-    c.descriptor = b.nodes[shot.front].supply ? 'Supply raid' : 'Alpha Centauri'
+    c.descriptor = shot.report
   }
   // Linger on a real loss long enough to see the breakup, then widen back
   // out to the exchange. Never cut rapidly between doomed fighters.
@@ -432,10 +504,32 @@ export function directWar(c, b, t) {
     lens(c, 48)
     return
   }
+  if (shot.line) {
+    // Look along the corridor between the two squadrons, keeping both
+    // gun lines visible as they pass. The midpoint moves with the sector.
+    const n = b.nodes[shot.front]
+    const { x, y, z } = shot.line
+    const bow = Math.atan(0.18 * Math.cos(n.id * 1.431))
+    const reverse = shot.take % 2
+    c.goal.set(n.line + x, z, y + (reverse ? -1 : 1) * (680 - 1160 * u))
+    c.azimuth = bow + reverse * Math.PI + 0.12 - 0.47 * u
+    c.altitude = 0.14 + 0.42 * u
+    c.radius = Math.max(1, 1.5 / c.camera.aspect) * mix(1250, 3800, u)
+    lens(c, 46 - 6 * u, 0, -0.035, 0.013 - 0.022 * u)
+    c.tempo = c.reduced ? 1 : 0.83
+    return
+  }
   c.subject = hero
   c.positionAt(b, hero)
   const size = r * aspect
   switch (kind) {
+    case 'Engagement':
+      c.radius = (size + 15) * (6.9 + 6.4 * u)
+      c.azimuth = Math.atan(0.18 * Math.cos(shot.front * 1.431)) - sign * (0.61 - 0.448 * u)
+      c.altitude = 0.21 - 0.12 * u
+      lens(c, 46 - 11 * u, -sign * (0.12 + 0.24 * u), -0.15, 0.04 - 0.062 * u)
+      c.tempo = c.reduced ? 1 : 0.84
+      break
     case 'Reserve':
       c.radius = size * (10.3 - 5.88 * u)
       c.azimuth = shot.heading + sign * (1.62 - 0.98 * u)
@@ -501,19 +595,13 @@ export function directWar(c, b, t) {
       lens(c, 42 + 13 * u, -0.21, 0.02, 0.085 * Math.sin(u * Math.PI))
       c.tempo = 0.91
       break
-    case 'Engagement':
-    case 'Screen':
-    case 'Raid': {
-      const wide = kind === 'Screen'
-      const n = b.nodes[shot.front]
-      const crowd = limit(Math.sqrt(n.presence[0] + n.presence[1]) / 75, 0.46, 1.48)
-      c.radius = aspect * (wide ? mix(1550, 5250, u) : mix(2750, 735, u)) * (0.71 + crowd * 0.29)
-      c.azimuth = (wide ? 1 : -1) * (0.91 - 0.61 * u)
-      c.altitude = wide ? 0.12 + 0.46 * u : 0.39 - 0.25 * u
-      lens(c, wide ? 50 : 43, -sign * 0.085, -0.04, 0.042 - 0.081 * u)
-      c.tempo = wide ? 1.26 : 0.87
+    case 'Raid':
+      c.radius = aspect * mix(2490, 630, u)
+      c.azimuth = -0.91 + 0.61 * u
+      c.altitude = 0.39 - 0.25 * u
+      lens(c, 43, -sign * 0.085, -0.04, 0.042 - 0.081 * u)
+      c.tempo = 0.87
       break
-    }
     case 'Guns':
     case 'Impact': {
       // Keep a moving adversary ahead of the gun deck without swinging
@@ -548,10 +636,17 @@ export function directWar(c, b, t) {
       // from a lateral track so the speed peaks naturally at closest approach.
       const along = 9.2 - u * 18.4
       const away = 3.55
-      c.azimuth = shot.heading + Math.PI / 2 - Math.atan2(along, away)
-      c.altitude = 0.16 + 0.12 * u
+      const turn = shot.turn
+      c.azimuth = shot.heading + turn * (Math.PI / 2 - Math.atan2(along, away))
+      c.altitude = 0.17 + 0.1 * u + shot.elevation * 0.5
       c.radius = size * Math.hypot(along, away)
-      lens(c, 45 + 7 * Math.sin(u * Math.PI), 0.36 - u * 0.72, 0.05, -0.1 + 0.19 * u)
+      lens(
+        c,
+        45 + 7 * Math.sin(u * Math.PI),
+        turn * (0.36 - u * 0.72),
+        0.05,
+        turn * (-0.1 + 0.19 * u),
+      )
       c.tempo = 1.25 - 0.86 * Math.sin(u * Math.PI) ** 4
       break
     }
@@ -578,10 +673,10 @@ export function directWar(c, b, t) {
       c.tempo = 0.86
       break
     case 'Broadside':
-      c.azimuth = shot.bearing + sign * (0.77 + 1.35 * u)
-      c.altitude = 0.12 + 0.19 * u
-      c.radius = size * (12.9 - 4.2 * u)
-      lens(c, 30 + 6 * u, -0.14 * sign, 0.02, 0.019 - 0.065 * u)
+      c.azimuth = shot.bearing + sign * (0.44 - 0.92 * u)
+      c.altitude = shot.elevation * 0.84 + 0.14 + 0.12 * u
+      c.radius = size * (9.3 - 3.9 * u)
+      lens(c, 41 + 5 * u, (0.26 - 0.52 * u) * sign, -0.11, 0.019 - 0.065 * u)
       c.tempo = 0.91
       break
   }

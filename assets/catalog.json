@@ -21,7 +21,10 @@
     "uranus":"planets/2k_uranus.jpg",
     "ceres":"planets/2k_ceres_fictional.jpg",
     "moon":"planets/2k_moon.jpg",
-    "stars":"planets/2k_stars_milky_way.jpg"
+    "stars":"planets/2k_stars_milky_way.jpg",
+    "pelagos":"planets/2k_pelagos.webp",
+    "nidus":"planets/2k_nidus.webp",
+    "keystone":"planets/2k_keystone.webp"
   },
   "effects": {"burst":"effects/burst.png"},
   "sky": {

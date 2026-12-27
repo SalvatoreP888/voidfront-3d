@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { War } from '../src/simulation/war.js'
 import { campaign, LIVE } from '../src/simulation/theater.js'
 import { staging, engaged, routePlan } from '../src/simulation/operations.js'
+import { bluePressure } from '../src/simulation/fronts.js'
 import { historical, rewind, sample } from '../src/simulation/journal.js'
 
 const mission = { from: 0, to: 7, wings: 3, path: 1, hold: true }
@@ -103,6 +104,26 @@ test('voluntary reinforcements rejoin on arrival and separate ship orders take p
   assert.ok(op.groups.every((index) => w.wings[index].operation === 0))
   assert.equal(w.a.order[leader], 1)
   assert.ok(staging(w, 0).some((row) => row.ready.length && !row.waiting))
+})
+
+test('relief reports compare the ordering side’s pressure on departure and arrival once', () => {
+  const w = new War(campaign(2048))
+  run(w, 30)
+  for (const side of [0, 1]) {
+    const n = w.nodes[5]
+    const local = () => (side ? 100 - bluePressure(w, n) : bluePressure(w, n))
+    assert.ok(n.presence.every(Boolean))
+    const start = local()
+    const op = send(w, side, { from: 6, to: n.id, wings: 1, path: 0, hold: false })
+    assert.equal(op.initialPressure, start)
+    while (engaged(op) && w.tick < op.start + 600) w.step()
+    assert.equal(op.state, 'joined')
+    const expected = `${side ? 'Orange' : 'Blue'} pressure ${start}% → ${local()}%`
+    run(w, 1)
+    const reports = w.events.filter((e) => e.priority && e.side === side && e.sector === n.id)
+    assert.equal(reports.length, 1)
+    assert.ok(reports[0].text.endsWith(expected), reports[0].text)
+  }
 })
 
 test('replaying from seed or restoring a mid-flight save reproduces the full battle and its timeline', () => {

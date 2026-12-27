@@ -55,7 +55,7 @@ export class Engine {
     this.wings = wings
     const id = (this.id = m.world(this.size, wings, war.span, war.height, war.depth, cruise))
     for (const d of war.templates) {
-      m.model(id, d.bp.kind < 2, d.hull, d.range, d.thrust)
+      m.model(id, d.bp.kind, d.hull, d.range, d.thrust)
       for (const [key, list] of d.priority.entries())
         for (const idx of list) m.component(id, key, idx, d.parts[idx])
       for (const g of d.battery)
@@ -84,7 +84,7 @@ export class Engine {
     const ptr = new Uint32Array(buffer, m.addresses(id), this.layout.length)
     for (const [i, { Type, key }] of this.layout.entries())
       this.a[key] = new Type(buffer, ptr[i], this.size * (key === 'hp' ? 135 : 1))
-    this.goals = new Float32Array(buffer, m.destinations(id), 10 * this.wings)
+    this.goals = new Float32Array(buffer, m.destinations(id), 12 * this.wings)
     this.boxes = new Uint32Array(buffer, m.boxes(id), this.size)
   }
   // Camera data shares the current heap, with no message passing or
@@ -136,6 +136,8 @@ export class Engine {
       goals[p++] = g.gy
       goals[p++] = g.gz
       goals[p++] = g.drift
+      goals[p++] = g.sweep
+      goals[p++] = g.screen
       goals[p++] = g.pinned || g.operation || (g.spearhead && war.objective[g.side] >= 0) ? 1 : 0
       const site = war.nodes[g.site]
       const depot = war.nodes[depotFor(g.side, site.y)]

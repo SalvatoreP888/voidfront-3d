@@ -1,5 +1,5 @@
 import { DEAD, LIVE, cruiseSpeed, frontNames } from './theater.js'
-import { post, positions } from './fronts.js'
+import { bluePressure, post, positions } from './fronts.js'
 
 export const routes = ['Direct', 'High orbit', 'Low orbit']
 export const engaged = (op) => op.state === 'crossing' || op.state === 'holding'
@@ -122,6 +122,11 @@ export function routePlan(war, side, source, value) {
   }
 }
 
+function localPressure(war, op) {
+  const blue = bluePressure(war, war.nodes[op.to])
+  return blue == null || !op.side ? blue : 100 - blue
+}
+
 export function dispatch(war, side, value) {
   if (!value || (side !== 0 && side !== 1)) return
   const source = staging(war, side)[value.from]
@@ -132,6 +137,7 @@ export function dispatch(war, side, value) {
     id: war.operations.length + 1,
     start: war.tick,
     alive: plan.ships,
+    initialPressure: localPressure(war, plan),
     state: 'crossing',
     center: plan.origin.slice(),
     passed: !plan.via,
@@ -234,11 +240,17 @@ export function trackOperations(war) {
         op.end = war.tick
         detach(war, op)
       }
-      war.record(
-        frontNames[op.to] + ' · ' + (op.hold ? 'defense established' : 'reinforcements arrived'),
-        op.side,
-        op.to,
-      )
+      const status = op.hold ? 'defense established' : 'reinforcements arrived'
+      // Report the two observations, without attributing every change to
+      // this order. Other flights and casualties also affect the balance.
+      const before = op.initialPressure
+      const after = localPressure(war, op)
+      const change =
+        before == null || after == null
+          ? ''
+          : ` · ${op.side ? 'Orange' : 'Blue'} pressure ${before}% → ${after}%`
+      const event = war.record(frontNames[op.to] + ' · ' + status + change, op.side, op.to)
+      event.priority = true
     }
   }
 }

@@ -222,10 +222,13 @@ export class Contacts {
           vec4 p=modelViewMatrix*vec4(position,1.);
           gl_Position=projectionMatrix*p;
           float size=projectionMatrix[1][1]*light.x*height/(-2.*p.z);
-          gl_PointSize=clamp(size,1.86,6.);
+          // At system scale a single pixel can contain dozens of engines.
+          // Feather small lights without removing ships from the pick list.
+          float detail=smoothstep(.08,.92,size);
+          gl_PointSize=clamp(size,1.29+.57*detail,6.);
           float v=abs(light.y);
           vec3 side=light.y<0.?vec3(1.,.30,.095):vec3(.21,.75,1.);
-          tint=vec4(side*min(1.14,.56+v*.52),min(1.,v*1.38));
+          tint=vec4(side*min(1.14,.48+v*.39+detail*.21),min(1.,v*(.58+.80*detail)));
         }`,
         fragmentShader: `
         varying vec4 tint;

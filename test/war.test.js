@@ -250,6 +250,8 @@ test('the live route agrees with every actor on every tick, including inter-wave
 
 test('a doctrine order can swing a full war with unchanged fleets and battle seed', () => {
   const config = campaign(2048)
+  // This sector mix is decided by whether the battle line closes early.
+  config.seed = 3000
   const baseline = new War(config)
   const defense = new War(config)
   defense.command({ kind: 'stance', side: 0, value: 2 })

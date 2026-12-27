@@ -1,4 +1,5 @@
 import { dispatch, release, resetOperations, countMember, trackOperations } from './operations.js'
+import { attackSlot, formRanks, wingSize } from './formation.js'
 import { remember } from './journal.js'
 import { Engine } from './engine.js'
 import { factions, roster, stats, stock, total, validConfig, weapons } from '../catalog.js'
@@ -15,7 +16,9 @@ import {
 } from './theater.js'
 import {
   fronts,
+  supplyBlock,
   assignWing,
+  post,
   plan,
   advance,
   survey,
@@ -49,23 +52,24 @@ const escortScreen = [
   [612, 42, 83],
   [328, -320, 34],
 ]
-const radiusScale = [0.59, 0.47, 0.45, 0.43, 0.46, 0.54, 0.64, 1, 0.67, 0.58]
 function design(bp) {
   const d = stats(bp)
   const perk = factions[bp.faction].perk
+  // Directors and larger mounts give the heavy line reach over its screen.
+  const reach = [2.82, 3.24, 3.45, 3.6, 3.72, 3.84, 3.65, 3.84, 3.84, 3.76][bp.kind]
   const guns = d.guns.map((i) => {
     const key = bp.grid[i]
     const [, damage, delay, range, speed] = weapons[key]
     // A war salvo represents one whole burst. Spore pods rely on a heavier
     // payload and faster launch to reach a maneuvering target across the front.
     // They still travel more slowly and have less range than kinetic fire.
-    const payload = key === 'flak' ? 3 : key === 'acid' ? 2.08 : 1
+    const payload = key === 'flak' ? 3 : key === 'acid' ? 2.38 : 1
     return {
       i,
       key,
       damage: damage * (perk === 'Gunnery' ? 1.18 : 1) * payload,
       delay,
-      range: range * 2.75,
+      range: range * reach * (key === 'acid' ? 1.07 : 1),
       speed: speed * 3.5 * (key === 'acid' ? 1.4 : 1),
     }
   })
@@ -90,16 +94,17 @@ function design(bp) {
     recharge,
     priority,
     battery: guns,
-    range: d.range * 2.75,
+    range: Math.max(...guns.map((g) => g.range), 0),
     thrust: d.speed * 2.28,
   }
 }
-export const WING_SIZE = 96
+export { WING_SIZE } from './formation.js'
 export class War {
   constructor(config) {
     if (!validConfig(config) || config.mode !== 3) throw new Error('Invalid war roster')
     this.config = structuredClone(config)
     this.war = true
+    this.flightVersion = 2
     this.stepSize = WAR_DT
     this.wide = false
     ;[this.span, this.height, this.depth] = warBounds
@@ -133,6 +138,7 @@ export class War {
     this.arriving = []
     this.wingCount = [0, 0]
     this.operations = []
+    this.priorityTargets = []
     this.transfers = [0, 0]
     this.lastReport = [0, 0]
     this.templates = []
@@ -146,9 +152,6 @@ export class War {
     const planned = this.strength.map((n, i) => n + this.reserves[i] * this.waves[i])
     // Bound carrier growth even for deliberately pathological all-carrier setups.
     this.bayLimit = planned.map((n) => Math.min(12500, Math.max(16, Math.ceil(n * 0.35))))
-    // At fleet scale, increase the footprint of the local approach lanes as
-    // well as the space between systems. Weapon reach stays fixed.
-    this.dispersion = Math.min(1.83, Math.max(1, ((planned[0] + planned[1]) / 19000) ** 0.24))
     this.capacity = planned[0] + planned[1] + this.bayLimit[0] + this.bayLimit[1]
     this.engine = new Engine(this, cruiseSpeed)
     this.a = this.engine.a
@@ -173,6 +176,7 @@ export class War {
     this.log.unshift(event)
     this.events.push(event)
     if (this.log.length > 120) this.log.pop()
+    return event
   }
   create(side, type) {
     const i = this.n++,
@@ -184,7 +188,7 @@ export class War {
     this.traffic[side][side * 2]++
     a.target[i] = -1
     a.energy[i] = 100
-    a.r[i] = d.r * radiusScale[d.bp.kind]
+    a.r[i] = d.r
     a.speed[i] = d.thrust
     a.hull[i] = d.hull
     a.shield[i] = d.shield
@@ -235,7 +239,7 @@ export class War {
     const decks = Math.ceil(manifest.length / (depth * rows))
     const pitch = Math.min(253, Math.max(132, 17100 / rows))
     const start = this.n
-    const size = Math.min(WING_SIZE, Math.max(1, Math.ceil(this.strength[side] / 68)))
+    const size = wingSize(this.strength[side])
     if (initial && size >= 26) {
       // A few larger hulls take picket duty in the first group. This only
       // permutes the manifest. No extra command escorts are spawned.
@@ -264,30 +268,15 @@ export class War {
       a.rallyX[i] = sign * (along + jitter())
       a.rallyY[i] = lateral + jitter()
       a.rallyZ[i] = vertical + jitter()
-      // Each wing flies its own local formation after the jump. Its footprint
-      // is independent of the width of the entire interstellar muster.
-      const pos = j % size
-      const spacing = Math.min(186, 121 + 190 / Math.sqrt(size))
       a.group[i] = groups[wing]
-      a.slotX[i] = sign * ((0.6 - (pos % 4)) * spacing + jitter())
-      a.slotY[i] = ((Math.floor(pos / 4) % 6) - 2.5) * spacing + jitter()
-      a.slotZ[i] = (Math.floor(pos / 24) - 1.5) * spacing + jitter()
-      if (size < 24) {
-        a.slotX[i] = sign * ((0.5 - (pos % 2)) * spacing + jitter())
-        a.slotY[i] = ((Math.floor(pos / 2) % 4) - 1.5) * spacing + jitter()
-        a.slotZ[i] = (Math.floor(pos / 8) - 0.5) * spacing + jitter()
-      }
       const yard = yards[wing % yards.length]
-      a.x[i] = a.startX[i] = yard[1] + a.slotX[i] + jitter() * 65
-      a.y[i] = a.startY[i] = yard[2] + a.slotY[i] + jitter() * 61
-      a.z[i] = a.startZ[i] = yard[3] + a.slotZ[i] + jitter() * 44
+      a.x[i] = a.startX[i] = yard[1] + jitter() * 73
+      a.y[i] = a.startY[i] = yard[2] + jitter() * 75
+      a.z[i] = a.startZ[i] = yard[3] + jitter() * 51
       if (j === 0 && initial) {
         a.rallyX[i] = -sign * pitch * 2
         a.rallyY[i] = 0
         a.rallyZ[i] = decks * pitch * 0.5 + 295
-        a.slotX[i] = -sign * 620
-        a.slotY[i] = 0
-        a.slotZ[i] = 386
         a.x[i] = a.startX[i] = sign * -62400
         a.y[i] = a.startY[i] = 16760
         a.z[i] = a.startZ[i] = 2040
@@ -323,6 +312,7 @@ export class War {
         a.enter[i] = a.enter[start]
       }
     }
+    for (let i = start; i < this.n; i += size) formRanks(this, i, Math.min(i + size, this.n))
     this.arriving.push({ start, end: this.n, until: this.tick + 21 * 60 })
     positions(this)
     this.origin[side] = this.tick
@@ -396,26 +386,32 @@ export class War {
       this.bayLimit[side]--
       a.nextBay[i]--
       const j = this.create(side, this.fighter[side])
+      // Clear the hangar on alternating beams. Each launched flight has
+      // its own picket station ahead of its parent, including later waves.
+      const launch = d.bays * 3 - a.nextBay[i] - 1
+      const beam = launch % 2 ? 1 : -1
+      const tier = Math.floor(launch / 2)
       a.x[j] = a.x[i]
-      a.y[j] = a.y[i]
-      a.z[j] = a.z[i] - a.r[i] * 0.4
+      a.y[j] = a.y[i] + beam * (a.r[i] + 24)
+      a.z[j] = a.z[i] - a.r[i] * 0.6
       a.vx[j] = a.vx[i]
-      a.vy[j] = this.rand() * 90 - 45
-      a.vz[j] = -100
+      a.vy[j] = a.vy[i] + beam * 115
+      a.vz[j] = a.vz[i] - 72
       a.phase[j] = LIVE
       this.transfer(j, 1)
       a.wing[j] = a.wing[i]
       a.group[j] = a.group[i]
-      a.slotX[j] = a.slotX[i] + (1 - 2 * side) * 180
-      a.slotY[j] = a.slotY[i] + (j % 2 ? 190 : -190)
-      a.slotZ[j] = a.slotZ[i] - 128
+      a.slotX[j] = (1 - 2 * side) * (236 - (tier % 2) * 131)
+      a.slotY[j] = a.slotY[i] + beam * (175 + (tier % 3) * 168)
+      a.slotZ[j] = a.slotZ[i] - 184 + (tier % 4) * 136
       a.enter[j] = this.tick
     }
   }
-  census() {
+  census(moveFront = false) {
     resetOperations(this)
     survey(this, countMember)
     trackOperations(this)
+    if (moveFront) advance(this)
     positions(this)
   }
   strategic() {
@@ -424,13 +420,7 @@ export class War {
       const n = this.nodes[i]
       let pressure = (n.b - n.a) / Math.max(1, n.a + n.b)
       if (Math.abs(pressure) < 0.045) pressure = 0
-      if (
-        (i === 0 && pressure > 0 && this.nodes[1].owner !== 1) ||
-        (i === 2 && pressure < 0 && this.nodes[1].owner !== -1)
-      )
-        pressure = 0
-      if (i === 1 && pressure && this.nodes[pressure < 0 ? 0 : 2].owner !== Math.sign(pressure))
-        pressure = 0
+      if (pressure && supplyBlock(this.nodes, Number(pressure > 0), i) >= 0) pressure = 0
       n.control = Math.max(-1, Math.min(1, n.control + pressure * 0.16))
       const owner = Math.abs(n.control) === 1 ? n.control : n.control * n.owner > 0 ? n.owner : 0
       if (owner !== n.owner) {
@@ -501,6 +491,19 @@ export class War {
       for (let i = moves; i < job.launched; i++) this.carrierCount(a.side[i], 1)
       this.n = job.launched
     }
+    // Report only targets explicitly designated by a player. Consult live
+    // state, not the renderer's distance-culled effects or the current camera.
+    for (let k = this.priorityTargets.length - 1; k >= 0; k--) {
+      const id = this.priorityTargets[k]
+      if (a.phase[id] !== DEAD) continue
+      this.priorityTargets.splice(k, 1)
+      const report = this.record(
+        'Priority target destroyed · ' + this.ship(id).name,
+        1 - a.side[id],
+        this.wings[a.group[id]].site,
+      )
+      report.priority = true
+    }
     if (step % 5 === 0) {
       const now = this.tick
       let k = 0
@@ -518,10 +521,7 @@ export class War {
     }
     for (let s = 0; s < 2; s++)
       if (this.reserves[s] && (!this.count[s] || this.tick >= this.nextWave[s])) this.deploy(s)
-    if (step % 4 === 0) {
-      this.census()
-      if (this.contact >= 0) advance(this)
-    }
+    if (step % 4 === 0) this.census(this.contact >= 0)
     if (step % 40 === 0) redeploy(this)
     if (!this.count[0] || !this.count[1]) {
       this.census()
@@ -613,14 +613,14 @@ export class War {
             const j = assigned++
             const width = Math.min(columns, ids.length)
             const rows = Math.min(columns, Math.ceil(ids.length / columns))
-            const dx = (Math.floor(j / (columns * columns)) - (decks - 1) * 0.5) * 122
-            const dy = ((j % columns) - (width - 1) * 0.5) * 120
-            const dz = ((Math.floor(j / columns) % columns) - (rows - 1) * 0.5) * 106
+            const dx = (Math.floor(j / (columns * columns)) - (decks - 1) * 0.5) * 242
+            const dy = ((j % columns) - (width - 1) * 0.5) * 240
+            const dz = ((Math.floor(j / columns) % columns) - (rows - 1) * 0.5) * 226
             const place = (origin, delta, limit, pad) =>
               Math.min(limit - pad, Math.max(-limit + pad, origin)) + delta
-            a.dx[i] = place(value.x, dx, this.span, (decks - 1) * 61)
-            a.dy[i] = place(value.y, dy, this.height, (width - 1) * 60)
-            a.dz[i] = place(value.z || 0, dz, this.depth, (rows - 1) * 53)
+            a.dx[i] = place(value.x, dx, this.span, (decks - 1) * 121)
+            a.dy[i] = place(value.y, dy, this.height, (width - 1) * 120)
+            a.dz[i] = place(value.z || 0, dz, this.depth, (rows - 1) * 113)
           }
           a.order[i] = kind === 'hold' ? (a.phase[i] === LIVE ? 1 : 4) : 2
         } else if (
@@ -636,11 +636,68 @@ export class War {
           a.target[i] = -1
         }
       }
-      this.record(ids.length.toLocaleString('en-US') + ' ships · ' + kind, a.side[ids[0]])
+      if (this.priorityTargets.length || kind === 'attack') this.formAttack()
+      const label =
+        kind === 'attack' && this.priorityTargets.includes(value.id)
+          ? 'Target ' + this.ship(value.id).name
+          : kind
+      this.record(
+        ids.length.toLocaleString('en-US') + (ids.length === 1 ? ' ship · ' : ' ships · ') + label,
+        a.side[ids[0]],
+      )
     }
     this.orders.push({ tick: this.tick, action: structuredClone(action) })
     this.census()
     return operation
+  }
+  // Orders issued to different wings on successive clicks must share one
+  // firing arc. Rebuild only when new manual orders arrive, never per frame.
+  formAttack() {
+    const counts = new Map(),
+      a = this.a
+    for (let i = 0; i < this.n; i++) {
+      if (
+        a.order[i] !== 3 ||
+        a.phase[i] === DEAD ||
+        a.target[i] < 0 ||
+        a.phase[a.target[i]] === DEAD
+      )
+        continue
+      const target = a.target[i]
+      const next = counts.get(target) || 0
+      attackSlot(a, i, next)
+      counts.set(target, next + 1)
+    }
+    this.priorityTargets = [...counts.keys()]
+  }
+  target(i) {
+    const a = this.a
+    const j = a.target[i]
+    if (j < 0 || a.phase[j] !== LIVE) return null
+    const range = Math.hypot(a.x[j] - a.x[i], a.y[j] - a.y[i], a.z[j] - a.z[i])
+    const guns = this.templates[a.type[i]].battery
+    const ready = guns.filter((g) => !a.initialized[i] || a.hp[i * 135 + g.i])
+    return {
+      id: j,
+      name: this.templates[a.type[j]].bp.name + ' ' + String(a.serial[j]).padStart(2, '0'),
+      range,
+      working: ready.length,
+      inRange: ready.filter((g) => range <= g.range).length,
+      focused: a.order[i] === 3,
+    }
+  }
+  activity(i) {
+    const a = this.a
+    if (a.phase[i] !== LIVE) return phases[a.phase[i]]
+    if (a.order[i]) return ['', 'Holding', 'Moving', 'Focused fire', 'Hold on arrival'][a.order[i]]
+    if (Math.hypot(a.vx[i], a.vy[i], a.vz[i]) > 1200) return 'Cruising'
+    const design = this.templates[a.type[i]]
+    if (this.tick - a.fireAt[i] < 18) return design.battery.length > 1 ? 'Firing salvo' : 'Firing'
+    if (a.target[i] >= 0 && a.reload[i] > this.tick && a.ready[i] >= a.reload[i]) return 'Reloading'
+    if (a.target[i] >= 0) return 'Tracking target'
+    const g = this.wings[a.group[i]]
+    if (g.pinned || g.guard) return 'Guarding station'
+    return design.bp.kind === 0 ? 'Screening' : 'Forming line'
   }
   ship(id) {
     if (!Number.isInteger(id) || id < 0 || id >= this.n) return
@@ -666,16 +723,7 @@ export class War {
       sector: this.wings[a.group[id]].site,
       dead: phase === DEAD ? a.hitAt[id] : null,
       name: d.bp.name + ' ' + String(a.serial[id]).padStart(2, '0'),
-      decision:
-        phase !== LIVE
-          ? phases[phase]
-          : a.order[id]
-            ? ['', 'Holding', 'Moving', 'Focused fire', 'Hold on arrival'][a.order[id]]
-            : a.target[id] >= 0
-              ? 'Engaging'
-              : Math.hypot(a.vx[id], a.vy[id], a.vz[id]) > 1200
-                ? 'Cruising'
-                : 'Advancing',
+      decision: this.activity(id),
       hull: a.hull[id],
       shield: a.shield[id],
       energy: a.energy[id],
@@ -726,10 +774,6 @@ export class War {
       cols.rallyX[i] = a.slotX[i]
       cols.rallyY[i] = a.slotY[i]
       cols.rallyZ[i] = a.slotZ[i]
-      const j = i % WING_SIZE
-      cols.slotX[i] = ((j % 4) - 1.5) * 128
-      cols.slotY[i] = ((Math.floor(j / 4) % 6) - 2.5) * 128
-      cols.slotZ[i] = (Math.floor(j / 24) - 1.5) * 128
       if (a.phase[i] === MUSTER || a.phase[i] === SPOOL) {
         // Preserve the current point on the trip while changing the gate.
         cols.startX[i] = a.x[i]
@@ -799,6 +843,27 @@ export class War {
     this.census()
     this.record('Orbital routes updated for the larger theater')
   }
+  // Replace only the old rendezvous and firing sequence. Preserve positions,
+  // velocities, manual orders, component damage and shots already in flight.
+  importRanks() {
+    this.legacy = true
+    for (const g of this.wings) {
+      const changed = g.changed
+      post(this, g, g.site)
+      g.changed = changed
+    }
+    const a = this.a
+    for (let start = 0; start < this.n;) {
+      let end = start + 1
+      while (end < this.n && a.group[end] === a.group[start]) end++
+      if (a.wing[start] === start) formRanks(this, start, end)
+      start = end
+    }
+    for (let i = 0; i < this.n; i++) a.r[i] = this.templates[a.type[i]].r
+    this.formAttack()
+    a.gun.fill(0)
+    this.census()
+  }
   static restore(snapshot) {
     const war = new War(snapshot.config)
     if (!snapshot.a.group && snapshot.nodes.length === 3) war.importCentral(snapshot)
@@ -808,6 +873,7 @@ export class War {
       Object.assign(war, state)
       war.engine.restore(war, { a, boxes, queue })
     }
+    if (!snapshot.flightVersion || !snapshot.a.group || snapshot.span < war.span) war.importRanks()
     if (!snapshot.timeline) {
       war.timeline = []
       war.events = [...war.log].reverse()

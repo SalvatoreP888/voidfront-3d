@@ -2,15 +2,14 @@ import { FireControl, tailFraction } from './fire-control.js'
 import { torpedoGeometry } from './torpedo.js'
 import { wreckGeometry } from './fracture.js'
 import { basalt } from './belt.js'
-import { orient } from './attitude.js'
+import { helm, orient } from './attitude.js'
 import { cruiseHull } from './cruise.js'
 import * as T from 'three'
-import { DROP, SPOOL, WARP } from '../simulation/theater.js'
+import { bases, DROP, SPOOL, WARP, stationDrop } from '../simulation/theater.js'
 import { modelsFor, hullMaterial, instances, livery, colors } from './models.js'
 import { custom, modelKey, models } from '../assets.js'
 import { Ribbons, Sparks, Contacts, teamHue, fire, white, upload } from './particles.js'
 import { cap, shipAt, live } from './camera.js'
-import { bases } from '../simulation/theater.js'
 
 const v = new T.Vector3(),
   m = new T.Matrix4(),
@@ -267,6 +266,7 @@ export class FleetRenderer {
     this.kinds = b.templates.map((d) => modelKey(d.bp))
     this.near = new Map()
     this.wrecks = new Map()
+    this.firing = new Map()
     this.flashes = Array.from({ length: 4 }, () => new T.Vector4(0, 0, 0, 0))
     this.flashRanks = new Float32Array(4)
     this.groups = []
@@ -403,6 +403,16 @@ export class FleetRenderer {
     this.fadeDistance = Math.max(cam.distance * 1.5, 4300)
     this.time = b.tick / 60 + lead
     this.lead = lead
+    // A mount can acquire a new target before the old flash has faded.
+    // Take the actual bearing from the last launch in the flight queue.
+    this.firing.clear()
+    if (a && cam.system === 1 && cam.distance < 20000) {
+      for (let k = b.cast.length - 1; k >= 0; k--) {
+        const shot = b.cast[k]
+        if (this.time * 60 - shot.t > 9) break
+        if (shot.t === a.fireAt[shot.i]) this.firing.set(shot.i, shot)
+      }
+    }
     this.zoom = scale / cam.distance
     const frame = a ? b.engine.project(n, cam, lead, e, scale, priorityId, this.minPixels) : null
     if (frame) {
@@ -530,7 +540,7 @@ export class FleetRenderer {
       stopped ? 0 : vx,
       stopped ? 0 : vy,
       stopped ? 0 : vz,
-      d.bp.kind < 2 ? 7.8 : 4.6,
+      helm(d.bp.kind),
     )
     const dx = pose.elements[0],
       dy = pose.elements[1],
@@ -614,17 +624,36 @@ export class FleetRenderer {
           )
           fx.add(x, y, z, r * 6, foe, (1 - wave) * 1.5)
         }
-        const age = this.time * 60 - a.fireAt[i]
-        if (age >= 0 && age < 6) {
-          const muzzle = r * 0.84
-          fx.add(
-            x + dx * muzzle,
-            y + dy * muzzle,
-            z + dz * muzzle,
-            r * 0.94,
-            foe,
-            2.1 * (1 - age / 6),
-          )
+        const shot = this.firing.get(i)
+        if (shot) {
+          // Light the bow when closing, the facing rail when firing abeam.
+          const age = (this.time * 60 - shot.t) / 9
+          const mount = d.battery[a.gun[i] - 1]
+          const file = mount ? ((mount.i % 15) - 7) / 14 : 0
+          v.set(shot.tx - shot.x, shot.tz - shot.z, shot.ty - shot.y).normalize()
+          const along = dx * v.x + dy * v.y + dz * v.z
+          const offset = 0.49 * along + file * (1 - Math.abs(along))
+          const mx = x + r * (dx * offset + v.x * 0.33) + pose.elements[4] * 0.095
+          const my = y + r * (dy * offset + v.y * 0.33) + pose.elements[5] * 0.095
+          const mz = z + r * (dz * offset + v.z * 0.33) + pose.elements[6] * 0.095
+          const scale = shot.k === 'rail' ? 1.34 : 1
+          const light = (1 - age) ** 2 * scale
+          fx.add(mx, my, mz, r * (1.27 + age * 0.51), foe, 2.65 * light)
+          if (px >= 32) {
+            fx.add(mx, my, mz, r * 0.44, white, 3.1 * light)
+            const length = r * scale * (0.21 + 0.37 * age)
+            beams.add(
+              mx,
+              my,
+              mz,
+              mx + v.x * length,
+              my + v.y * length,
+              mz + v.z * length,
+              Math.max(1.2, r * 0.052),
+              foe,
+              light * 2.5,
+            )
+          }
         }
       }
       const age = this.time * 60 - (a ? a.hitAt[i] : s.hitAt)
@@ -748,12 +777,12 @@ export class FleetRenderer {
                 : colors[(b.nodes[j].owner + 1) / 2]
         const distance =
           (cam.camera.position.x - x) ** 2 +
-          (cam.camera.position.y - z + 370) ** 2 +
+          (cam.camera.position.y - z + stationDrop) ** 2 +
           (cam.camera.position.z - y) ** 2
         const distant = !isGate && distance > (r * (this.soft ? 32 : 92)) ** 2
         add(
           distant ? this.relay : this.near.get(key),
-          batchPosition(x, z - 370, y, isGate ? 0 : 0.16, isGate ? 0 : t * 0.095, 0, r),
+          batchPosition(x, z - stationDrop, y, isGate ? 0 : 0.16, isGate ? 0 : t * 0.095, 0, r),
           color,
         )
         if (isGate && this.fields) {
@@ -772,7 +801,15 @@ export class FleetRenderer {
           this.fieldColor.copy(color).multiplyScalar((1 + charge) / Math.max(color.r, color.b))
           add(
             this.fields,
-            batchPosition(x + r * 0.14, z - 370 + r * 0.03, y, 0, Math.PI / 2, 0, r * 0.591),
+            batchPosition(
+              x + r * 0.14,
+              z - stationDrop + r * 0.03,
+              y,
+              0,
+              Math.PI / 2,
+              0,
+              r * 0.591,
+            ),
             this.fieldColor,
           )
         }
@@ -874,14 +911,22 @@ export class FleetRenderer {
       const lens = this.scale * 0.5
       const e = this.viewProjection.elements
       filter.select(b, cam, this.viewProjection, now)
-      const thin = cap(1930 / cam.distance, 0.34, 1)
+      // A medium shot can cover thousands of units of space between
+      // the lines. Keep the leading edge of each visible round legible.
+      // Only the selected ship's exchange gets the stronger close-up flash.
+      const thin = cap(2370 / cam.distance, 0.43, 1)
+      const featured = cam.mode === 'Chase' || cam.mode === 'Follow' ? cam.follow : cam.subject
+      const selected = cam.selected[0]
+      const quiet = cam.trails === 1
+      const density = cap(1.18 - filter.count / 310, 0.68, 1)
       for (let k = 0; k < filter.count; k++) {
         const p = b.cast[filter.indices[k]]
         const side = a.side[p.i],
           hue = teamHue[side]
         const beam = p.k === 'arc' || p.k === 'beam',
           rocket = p.k === 'missile' || p.k === 'lens'
-        const w = beam ? 2.35 : p.k === 'rail' ? 1.82 : rocket ? 1.46 : 1.06
+        const focus = p.i === featured || p.j === featured || p.i === selected || p.j === selected
+        const w = (beam ? 2.35 : p.k === 'rail' ? 1.82 : rocket ? 1.46 : 1.06) * (focus ? 1.58 : 1)
         const progress = beam ? 1 : cap((now - p.t) / (p.at - p.t), 0, 1)
         const dx = (rocket ? a.x[p.j] : p.tx) - p.x
         const dy = (rocket ? a.z[p.j] : p.tz) - p.z
@@ -896,18 +941,22 @@ export class FleetRenderer {
         const fade = 1 - cap((cam.distance - 10000) / 14000, 0, 1)
         const power =
           thin *
-          (beam ? 1.33 : 1.04) *
+          (beam ? 1.24 : 1.05) *
+          (focus ? 1.48 : quiet ? 0.85 : density) *
           fade *
-          cap(1.31 - depth / Math.max(3150, cam.distance * 2.1), 0.37, 1)
+          cap(1.31 - depth / Math.max(3850, cam.distance * 2.6), 0.53, 1)
         this.beams.add(x - dx * tail, y - dy * tail, z - dz * tail, x, y, z, w, hue, power)
-        if (depth < 1650 || rocket)
+        if (depth < 2500 || rocket || focus)
           this.particles.add(
             x,
             y,
             z,
-            Math.min(w * 7, (depth * 31) / lens),
+            Math.min(
+              Math.max(w * (rocket ? 10 : 8), (depth * (focus ? 8 : 4.2)) / lens),
+              (depth * 25) / lens,
+            ),
             rocket ? fire : hue,
-            power * 0.89,
+            power * (rocket ? 1.11 : 0.9),
           )
       }
     } else

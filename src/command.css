@@ -132,6 +132,13 @@
   color: #a9bcd0;
   margin: 6px 0 0;
 }
+.movements .dispatch-report {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+#destination-note .supply-warning {
+  color: #ffbb85;
+}
 .movements button,
 .pick-point button,
 .chart-actions button {
@@ -236,6 +243,29 @@
 #dialog .command-room button[disabled] {
   opacity: 0.38;
   cursor: default;
+}
+@media (min-width: 731px) and (max-height: 830px) {
+  #dialog:has(.command-room) header {
+    padding-block: 9px;
+  }
+  #dialog:has(.command-room) article {
+    padding-block: 14px;
+  }
+  .dispatch {
+    gap: 10px;
+  }
+  .pick-point {
+    margin-top: -4px;
+  }
+  .order-sheet {
+    padding-block: 10px;
+  }
+  #destination-note p {
+    margin-top: 4px;
+  }
+  .command-room .movements {
+    max-height: clamp(76px, calc(49dvh - 216px), 160px);
+  }
 }
 @media (max-width: 850px) {
   .command-room,

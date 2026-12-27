@@ -1,5 +1,13 @@
 import * as T from 'three'
-import { frontNames, frontOrder, depots, bases, scales, systemNames } from './simulation/theater.js'
+import {
+  frontNames,
+  frontOrder,
+  depots,
+  bases,
+  scales,
+  stationDrop,
+  systemNames,
+} from './simulation/theater.js'
 import { teams, total, doctrines, factions, formations } from './catalog.js'
 import { assetsReady } from './assets.js'
 import { disposeTree, sphere } from './render/space.js'
@@ -8,7 +16,7 @@ import { button, choose, libraryTitle, primary, stripe, time, tool } from './int
 import { shipAt, live } from './render/camera.js'
 
 import { tacticalHUD, updateScope, strategicLayer } from './front-map.js'
-import { activeFronts } from './simulation/fronts.js'
+import { activeFronts, advancingSide } from './simulation/fronts.js'
 
 const format = new Intl.NumberFormat('en-US')
 export const fmt = (n) => format.format(n)
@@ -18,6 +26,11 @@ const color = (n) => (n.owner ? teams[(n.owner + 1) / 2] : neutral)
 function orrery() {
   return `<div class="flightpaths"><i></i><i></i></div>
     <canvas width="1620" height="270" id="theater" aria-label="Sol and Nidus jump routes converge on Alpha Centauri"></canvas>`
+}
+const tactics = ['Hold gunnery range', 'Close to short range', 'Keep more distance']
+const deployment = ['reinforce the center', 'cover the front', 'favor the flanks']
+export function battlePlan(fleet) {
+  return tactics[fleet.stance] + ' and ' + deployment[fleet.formation] + '.'
 }
 export function briefing(config, seed) {
   const count = config.fleets.map(total)
@@ -44,14 +57,14 @@ export function briefing(config, seed) {
           (f, i) => `<article style="--side:${teams[i]}">
         <div class="row"><b>${fmt(count[i])} ships</b><span class="grow"></span><small>${['West Gate', 'East Gate'][i]}</small></div>
         <div class="warchoices">${choose('Faction', 'nation' + i, names, f.faction)}${choose('Doctrine', 'stance' + i, doctrines, f.stance)}${choose('Formation', 'formation' + i, formations, f.formation)}${choose('Reinforcements', 'waves' + i, ['None', '1 wave', '2 waves', '3 waves'], f.waves)}</div>
-      </article>`,
+      <p id="plan${i}" class="doctrine" aria-live="polite">${battlePlan(f)}</p></article>`,
         )
         .join('')}
       <div class="scale"><div class="eyebrow">${stripe} Starting strength</div><strong>${fmt(ships)}</strong><small>ships across both fleets</small>
       <div>${scales.map((value, i) => button('scale-' + i, fmt(value), '', ships === value ? 'active' : '', `aria-pressed="${ships === value}"`)).join('')}</div>
       <p>${ships >= 65536 ? 'Stress test · Heavy battles may run slower than real time.' : 'Select a size for balanced fleets or edit individual rosters.'}</p></div>
     </div>
-    <div class="actions"><p>Jump from home into nine battles across Alpha Centauri.<br>Hold both gates and Concord for 10 seconds or destroy the enemy.</p><span class="grow"></span>${seed}${primary('launch', 'Launch war', 'play')}</div>
+    <div class="actions"><p>Hold both gates and Concord for 5 mission minutes or wipe out the enemy.<br>At 01:45:00, the fleet with the most points wins.</p><span class="grow"></span>${seed}${primary('launch', 'Launch war', 'play')}</div>
   </section>`
   )
 }
@@ -71,10 +84,10 @@ export async function renderChart() {
     if (!chart) {
       const scene = (chart = new T.Scene())
       const bodies = [
-        [sphere('earth', 0.74, 0x44acff, false, true, false), -3.88, 0, -2.1, 1],
+        [sphere('earth', 0.74, 0x44acff), -3.88, 0, -2.1, 1],
         [sphere('sun', 0.46, 0xffb657, true), -0.26, 0.07, 0, 0],
         [sphere('sun', 0.24, 0xff8d2f, true), 0.55, -0.16, 0, 0],
-        [sphere('mars', 0.74, 0xff5b22, false, false, true), 3.88, 0, 0.27, -1],
+        [sphere('nidus', 0.74, 0xff5b22), 3.88, 0, 0.27, -1],
       ]
       for (const [m, x, y, rotation, light] of bodies) {
         m.rotation.y = rotation
@@ -139,7 +152,7 @@ export function routeBar() {
      .join('')}</div>`
 }
 export function updateRoute(b, view, skipping) {
-  updateScope(b, view, skipping)
+  const sector = updateScope(b, view, skipping)
   const $ = (id) => document.getElementById(id)
   const orbit = $('orbit')
   const bodies = view.space.groups.get(view.system)?.items
@@ -173,11 +186,20 @@ export function updateRoute(b, view, skipping) {
       el.style.setProperty('--side', color(n))
       el.style.setProperty('--progress', Math.abs(n.control) * 100 + '%')
       el.style.setProperty('--claim', n.control === 0 ? neutral : teams[Number(n.control > 0)])
-      el.lastChild.textContent = Math.abs(Math.round(n.control * 100)) + '%'
+      const progress = Math.abs(Math.round(n.control * 100))
+      const claim = progress ? (n.control < 0 ? 'Blue' : 'Orange') : 'Neutral'
+      el.lastChild.textContent = progress + '%'
+      el.lastChild.style.color = progress ? 'var(--claim)' : ''
+      el.setAttribute('aria-label', 'Center on ' + n.name + ' · ' + claim + ' ' + progress + '%')
       el.title =
         n.name +
         ' · ' +
         (n.owner ? names[b.config.fleets[(n.owner + 1) / 2].faction] : 'Contested') +
+        ' · ' +
+        claim +
+        ' ' +
+        progress +
+        '%' +
         ' · ' +
         fmt(n.a) +
         ' vs ' +
@@ -195,23 +217,44 @@ export function updateRoute(b, view, skipping) {
   if (b.contact >= 0) {
     const held = Math.max(...b.hold)
     const count = activeFronts(b).length
-    const current =
-      view.front >= 0 && view.system === 1 && view.distance < 42000 ? frontNames[view.front] : ''
-    label = held
-      ? 'Gates & Concord · ' + held + ' / 10 s'
-      : current
-        ? current + ' · ' + count + ' active'
-        : count + ' active fronts'
-    if (travel && !held) label = fmt(travel) + ' in transit'
-    else if (!held && current && !$('scope').hidden && view.width >= 750 && view.height > 550) {
-      const n = b.nodes[view.front]
-      const push = n.velocity > 0 ? 0 : 1
+    const current = sector >= 0 ? frontNames[sector] : ''
+    const wing =
+      (view.mode === 'Follow' || view.mode === 'Chase') && live(b, view.follow)
+        ? b.wings[b.a.group[view.follow]]
+        : null
+    const flight = wing?.operation ? b.operations[wing.operation - 1] : null
+    if (held) {
       label =
-        Math.abs(n.velocity) > 90
-          ? ['Blue advancing', 'Orange advancing'][push]
-          : 'Holding the line'
-      if (n.supply) label = 'Supply station'
-      if (b.tick - n.last > 120) label = 'Standing by'
+        (b.hold[0] ? 'Blue' : 'Orange') +
+        ' holds all three · ' +
+        time(held * 60).slice(3) +
+        ' / 05:00'
+    } else if (flight?.state === 'crossing' && current) {
+      const route =
+        sector === flight.to ? 'Approaching ' + current : current + ' → ' + frontNames[flight.to]
+      label =
+        route +
+        (b.tick < flight.eta
+          ? ' · ETA ' + time(flight.eta)
+          : sector === flight.to
+            ? ''
+            : ' · Arriving')
+    } else if (current) {
+      const n = b.nodes[sector]
+      const total = n.firing[0] + n.firing[1]
+      const advance = advancingSide(n)
+      const status =
+        b.tick - n.last > 120
+          ? 'Standing by'
+          : advance >= 0
+            ? (advance === 0 ? 'Blue' : 'Orange') + ' advancing'
+            : total
+              ? fmt(total) + ' firing'
+              : 'Regrouping'
+      label = current + ' · ' + status
+    } else {
+      label = count + ' active fronts'
+      if (travel) label += ' · ' + fmt(travel) + ' in transit'
     }
   }
   if (skipping) label = 'Advancing to contact'
@@ -224,7 +267,9 @@ export function updateRoute(b, view, skipping) {
 }
 export function warMap(b) {
   return `<section class="war-map">
-    <div class="row"><small>${time(b.tick)} · Mission time</small><span class="grow"></span><small>Ceasefire ${time(210 * 60)}</small></div>
+    <div class="map-tools"><div class="row"><small>Mission ${time(b.tick)}</small><small>Ceasefire ${time(210 * 60)}</small></div>
+      <div class="row planning">${button('plan', 'Dispatch wings', 'route')}${button('timeline', 'Timeline', 'log')}</div>
+    </div>
     <div class="map-body"><div>
     <div class="route">${orrery()}</div>
     <div class="mapstops">${systemNames
@@ -270,7 +315,7 @@ export function warMap(b) {
         ),
       )
       .join('')}</div>
-    <p>Hold both gates and Concord for 10 seconds. Supply stations on the dashed routes bring reserves into orbit closer to each flank.</p></div>
+    <p>Hold both gates and Concord for 5 mission minutes or lead at ceasefire. Dashed routes show active supply lines.</p></div>
     <div class="map-theater"><div class="row"><h3>Alpha Centauri</h3><span class="grow"></span><small>${activeFronts(b).length} active fronts</small></div>
     <canvas id="strategic-radar" class="radar" aria-label="Alpha Centauri. Click a front to follow the battle."></canvas>
     <div class="maplist">
@@ -278,17 +323,22 @@ export function warMap(b) {
       .concat(depots)
       .map((id) => {
         const n = b.nodes[id]
+        const advance = b.tick - n.last < 120 ? advancingSide(n) : -1
+        const report = advance < 0 ? '' : (advance ? 'Orange' : 'Blue') + ' advancing'
+        const arrow = report
+          ? `<i class="push side-${advance}" role="img" aria-label="${report}"></i>`
+          : ''
         return button(
           'sector-' + id,
-          `<strong>${frontNames[id]}</strong>
+          `<strong>${frontNames[id]}${arrow}</strong>
       <span>${fmt(n.presence[0])}</span><span>${fmt(n.presence[1])}</span>`,
           '',
           '',
-          `style="--side:${color(n)}" title="Follow ${n.name}"`,
+          `style="--side:${color(n)}" title="Follow ${n.name}${report ? ' · ' + report : ''}"`,
         )
       })
       .join('')}</div>
-    <p>Select a sector to follow the front. Counts show ships on station for each side.</p><div class="row planning">${button('plan', 'Dispatch wings', 'route')}${button('timeline', 'Timeline', 'log')}</div></div></div>
+    <p>Select a sector to follow it. Arrows show which side is advancing.</p></div></div>
   </section>`
 }
 const p = new T.Vector3()
@@ -299,7 +349,18 @@ export function labels(b, view) {
   if (b.war) strategicLayer(b, view)
   let used = 0
   const occupied = []
-  const tag = (x, y, z, name, color, r = 0, drawRing = false, priority = false, body = -1) => {
+  const tag = (
+    x,
+    y,
+    z,
+    name,
+    color,
+    r = 0,
+    drawRing = false,
+    priority = false,
+    body = -1,
+    wing = false,
+  ) => {
     p.set(x, y, z)
     const d = p.distanceTo(view.camera.position)
     const radius = Math.max(11, (view.height * r * 1.25) / d)
@@ -308,16 +369,17 @@ export function labels(b, view) {
     if (p.z >= 1 || p.z <= -1 || Math.abs(p.x) > 1 || Math.abs(p.y) > 1) return
     const px = (p.x + 1) * view.width * 0.5,
       py = (1 - p.y) * view.height * 0.5
-    const dy = Math.min(radius, view.height * 0.34)
+    const dy = wing ? 5 : Math.min(radius, view.height * 0.34)
     const row = py + dy
     if (
+      !wing &&
       !priority &&
       (row < 117 ||
         row > view.height - 103 ||
         occupied.some(([a, b]) => Math.abs(a - px) < 121 && Math.abs(b - row) < 27))
     )
       return
-    occupied.push([px, row])
+    if (!wing) occupied.push([px, row])
     let el = container.children[used++]
     if (!el) {
       el = document.createElement('div')
@@ -325,7 +387,7 @@ export function labels(b, view) {
       container.append(el)
     }
     el.style.display = ''
-    el.className = drawRing ? 'outline' : ''
+    el.className = wing ? 'wing-marker' : drawRing ? 'outline' : ''
     el.style.color = color
     el.style.width = el.style.height = dy * 2 + 'px'
     el.style.transform = 'translate(' + Math.round(px - dy) + 'px,' + Math.round(py - dy) + 'px)'
@@ -333,10 +395,17 @@ export function labels(b, view) {
     if (body >= 0 && !view.destination) el.firstChild.dataset.act = 'orbit-' + body
     else if (el.firstChild.dataset.act) delete el.firstChild.dataset.act
   }
-  const target = [view.hover, ...view.selected.slice(0, 20)]
-  if (view.mode === 'Follow' || view.mode === 'Chase') target.push(view.follow)
-  for (const id of new Set(target)) {
+  const aim = view.selected[0]
+  const priority = b.war && b.a.order[aim] === 3 ? b.a.target[aim] : -1
+  const tracked = view.mode === 'Follow' || view.mode === 'Chase' ? view.follow : -1
+  const focus = new Set([priority, aim, tracked, view.hover])
+  // Keep full labels on the flagship, the selected target and hovered
+  // contacts. Secondary ships get small underlines instead of twenty
+  // intersecting rings and names on the same patch of sky.
+  const target = new Set([...focus, ...view.selected.slice(0, 96)])
+  for (const id of target) {
     if (!live(b, id)) continue
+    const wing = !focus.has(id) && view.selected.length > 3
     const s = shipAt(b, id)
     if (!b.war || s.system === view.system) {
       const lead = view.fleet.lead
@@ -344,11 +413,13 @@ export function labels(b, view) {
         s.x + s.vx * lead,
         (s.z || 0) + (s.vz || 0) * lead,
         s.y + s.vy * lead,
-        s.name,
+        wing ? '' : id === priority ? 'Target · ' + s.name : s.name,
         teams[s.side],
         s.r || s.d.r,
         true,
-        true,
+        focus.has(id),
+        -1,
+        wing,
       )
     }
   }
@@ -367,7 +438,7 @@ export function labels(b, view) {
         const side = n ? (n.owner ? teams[(n.owner + 1) / 2] : neutral) : teams[view.system / 2]
         tag(
           x,
-          z - 370,
+          z - stationDrop,
           y,
           name + (n ? '  ' + Math.round(Math.abs(n.control) * 100) + '%' : ''),
           side,

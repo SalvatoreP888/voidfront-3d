@@ -48,7 +48,7 @@ The generator `npm run build:models` recreates the included hulls, stations and 
 
 The remaining sections of `catalog.json` point at ordinary image and audio files. All paths start inside this assets directory.
 
-- **Planets** use 2:1 equirectangular maps. Earth uses separate daylight, cloud and city maps. The game animates the lighting and clouds.
+- **Planets** use 2:1 equirectangular maps. Earth uses separate daylight, cloud and city maps. Pelagos shares the animated cloud layer. The Nidus uses the red channel above roughly 70% for hot fissures on its night side. Keystone and The Maw share a map. To change any of those surfaces, replace its slot or edit the recipes in [tools/worlds.mjs](../tools/worlds.mjs). With FFmpeg and its WebP encoder installed, `npm run build:worlds` regenerates the three bundled WebP files. Normal builds use the checked-in textures.
 - **Sky** uses six square cube faces at 2048 × 2048. The order is +X, −X, +Y, −Y, +Z, −Z. All six must have the same dimensions.
 - **Effects** uses a transparent 4 × 4 atlas with 16 explosion frames, read left-to-right and top-to-bottom.
 - **Audio** uses short recordings. Keep engine layers seamless for looping. Preview replacements and check the mix in **Settings**. Event routing, distance filtering, stereo motion and the compressor live in `src/audio.js`. The separately mixed score uses Web Audio synthesis in `src/score.js`. Its opening, approach, combat and victory phrases do not require additional sound files.

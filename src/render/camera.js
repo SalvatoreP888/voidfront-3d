@@ -1,6 +1,6 @@
 import * as T from 'three'
-import { DEAD, LIVE, systems } from '../simulation/theater.js'
-import { orient } from './attitude.js'
+import { DEAD, LIVE, stationDrop, systems } from '../simulation/theater.js'
+import { helm, orient } from './attitude.js'
 import { directWar } from './director.js'
 import { activeFronts, sectorAt } from '../simulation/fronts.js'
 
@@ -31,7 +31,7 @@ export class CameraRig {
     this.mode = 'Director'
     this.film = false
     this.deck = this.mounted = false
-    this.shot = this.ending = null
+    this.shot = this.ending = this.loss = null
     this.pinnedFront = -1
     this.cutOffset = 0
     this.focal = 48
@@ -48,6 +48,7 @@ export class CameraRig {
     this.focusTick = -500
     this.selected = []
     this.destination = null
+    this.pointer = null
     this.hover = -1
     this.snap = true
     this.segment = ''
@@ -91,16 +92,16 @@ export class CameraRig {
     this.subject = -1
     const n = war.nodes[id]
     this.goal.set(n.fireX, n.fireZ, n.fireY)
-    this.azimuth = id % 2 ? -0.7 : 0.74
-    this.altitude = 0.41
+    this.azimuth = Math.atan(0.18 * Math.cos(n.id * 1.431)) + (id % 2 ? -0.09 : 0.09)
+    this.altitude = 0.177
     this.radius = this.frontRadius(n)
     this.snap = true
     this.transition = this.reduced ? 0 : 0.48
   }
   frontRadius(n) {
     return (
-      Math.min(5230, 2400 + Math.sqrt(n.presence[0] + n.presence[1]) * 29) *
-      Math.max(1, 1.16 / this.camera.aspect)
+      Math.min(3070, 1570 + Math.sqrt(n.presence[0] + n.presence[1]) * 9) *
+      Math.max(1, 1.43 / this.camera.aspect)
     )
   }
   nextFront(war) {
@@ -138,6 +139,7 @@ export class CameraRig {
     if (!live(b, id)) return
     this.tracking = 0
     this.follow = id
+    this.subject = -1
     this.deck = !!(b.war && chase && deck)
     this.front = b.war ? b.wings[b.a.group[id]].site : -1
     this.mode = chase ? 'Chase' : 'Follow'
@@ -147,6 +149,61 @@ export class CameraRig {
     this.altitude = 0.3
     this.snap =
       this.mounted || this.reduced || this.system < 0 || (b.war && this.system !== s.system)
+  }
+  // The previous deck position can be inside the explosion or looking
+  // past it. Frame the actual loss, then reveal the surrounding exchange.
+  lostShip(b) {
+    const s = shipAt(b, this.follow)
+    this.follow = this.subject = this.front = -1
+    this.tracking = 0
+    this.deck = false
+    this.mode = 'Free'
+    if (!s || s.dead == null) return
+    const origin = new T.Vector3(s.x, s.z || 0, s.y)
+    const radius = Math.max(this.distance, (s.r || s.d.r) * 5, 49)
+    if (b.war && s.system === 1) {
+      const id = sectorAt(s.x, s.y, s.z)
+      const n = b.nodes[id]
+      const d = Math.hypot(n.fireX - s.x, n.fireY - s.y, n.fireZ - s.z)
+      if (d < 4600 && radius <= this.frontRadius(n)) this.front = id
+    }
+    this.mode = 'Wreck'
+    this.loss = {
+      name: s.name,
+      start: s.dead / 60,
+      origin,
+      radius,
+      yaw: this.yaw,
+      pitch: this.pitch,
+    }
+  }
+  pullBack(b, t) {
+    const { start, origin, radius, yaw, pitch } = this.loss
+    const n = this.front >= 0 ? b.nodes[this.front] : null
+    const age = t - start
+    const u = this.reduced ? 1 : cap((age - 0.28) / 2.65, 0, 1)
+    const move = u * u * (3 - 2 * u)
+    const wide = n ? this.frontRadius(n) : Math.max(radius, b.war ? 1540 : 560)
+    this.goal.copy(origin)
+    this.radius = radius + (wide - radius) * move
+    if (n) {
+      // Shift the focus only once the frame is wide enough for both.
+      this.goal.lerp(center.set(n.fireX, n.fireZ, n.fireY), move * move)
+      const bearing = Math.atan(0.18 * Math.cos(n.id * 1.431))
+      const direction = Math.cos(yaw - bearing) < 0 ? Math.PI : 0
+      this.azimuth = yaw + wrap(bearing + direction - yaw) * move
+      this.altitude = pitch + (0.177 - pitch) * move
+      // When a ship breaks up beside a relay, arc above or below it.
+      // Otherwise the camera can pass directly through the station.
+      const dz = origin.y - (n.z - stationDrop)
+      const gap = Math.hypot(origin.x - n.x, dz, origin.z - n.y)
+      const avoid = cap((1250 - gap) / 850, 0, 1) * Math.sin(Math.PI * u) ** 2 * (dz < 0 ? -1 : 1)
+      this.goal.y += avoid * Math.min(265, this.radius * 0.52)
+      this.altitude = cap(this.altitude + avoid * 0.35, -1.55, 1.55)
+      this.focal = 48 - 14 * move
+    }
+    this.snap = true
+    if (age >= 3.1) this.mode = n ? 'Front' : 'Free'
   }
   // Bolt the lens to the hull. Use the same smoothed pose the renderer
   // uses for this frame, including when paused or after a steep bank.
@@ -169,7 +226,7 @@ export class CameraRig {
       stopped ? 0 : a.vx[id],
       stopped ? 0 : a.vz[id],
       stopped ? 0 : a.vy[id],
-      b.templates[type].bp.kind < 2 ? 7.8 : 4.6,
+      helm(b.templates[type].bp.kind),
     )
     const model = this.fleet?.models.get(this.fleet.kinds[type])
     const height = model?.geometry.boundingBox.max.y ?? 0.32
@@ -212,7 +269,7 @@ export class CameraRig {
   // The opening travels with real command ships. If one is lost, pick a survivor
   // where weapons are actually firing, with occasional wide shots for orientation.
   directorId(b, side) {
-    if (b.war && this.mode === 'Front') {
+    if (b.war && (this.mode === 'Front' || this.mode === 'Wreck') && this.front >= 0) {
       const n = b.nodes[this.front]
       const a = b.a
       let pick = -1,
@@ -335,10 +392,7 @@ export class CameraRig {
       b.firstArrival[this.system - 3] >= 0
     )
       this.manual(1)
-    if ((this.mode === 'Follow' || this.mode === 'Chase') && !live(b, this.follow)) {
-      this.mode = 'Free'
-      this.follow = -1
-    }
+    if ((this.mode === 'Follow' || this.mode === 'Chase') && !live(b, this.follow)) this.lostShip(b)
     this.focal = 48
     this.missile = null
     this.mounted = false
@@ -346,9 +400,11 @@ export class CameraRig {
     this.tempo = 1
     this.caption = ''
     if (this.mode === 'Director') this.autoFrame(b, t)
+    else if (this.mode === 'Wreck') this.pullBack(b, t)
     else if (this.mode === 'Fleet') this.fleetFrame(b)
     else if (this.mode === 'Orbit') this.body.mesh.getWorldPosition(this.goal)
     else if (this.mode === 'Front') {
+      this.focal = 34
       const n = b.nodes[this.front]
       this.goal.set(n.fireX, n.fireZ, n.fireY)
     } else if (this.mode === 'Follow' || this.mode === 'Chase') {
@@ -377,7 +433,7 @@ export class CameraRig {
     }
     const aimed = this.mode === 'Director' && b.war
     const ease =
-      this.snap || (aimed && (this.subject >= 0 || this.front < 0))
+      this.snap || (aimed && (this.subject >= 0 || this.front < 0 || this.shot?.line))
         ? 1
         : 1 - Math.exp(-dt * (this.mode === 'Director' ? 2.5 : 8.5))
     const id =
@@ -398,10 +454,18 @@ export class CameraRig {
     }
     this.lastLock = this.mounted ? -1 : id
     this.radius = cap(this.radius, 12, 2450000)
-    this.distance *= Math.pow(this.radius / this.distance, ease)
-    this.yaw += wrap(this.azimuth - this.yaw) * ease
-    this.pitch += (this.altitude - this.pitch) * ease
-    this.focus.lerp(this.goal, ease)
+    if (ease === 1) {
+      // An exact cut also keeps a paused deck shot still across redraws.
+      this.distance = this.radius
+      this.yaw = this.azimuth
+      this.pitch = this.altitude
+      this.focus.copy(this.goal)
+    } else {
+      this.distance *= Math.pow(this.radius / this.distance, ease)
+      this.yaw += wrap(this.azimuth - this.yaw) * ease
+      this.pitch += (this.altitude - this.pitch) * ease
+      this.focus.lerp(this.goal, ease)
+    }
     const r = this.distance,
       x = Math.sin(this.yaw) * Math.cos(this.pitch),
       y = Math.sin(this.pitch),

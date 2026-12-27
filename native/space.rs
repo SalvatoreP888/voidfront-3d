@@ -167,17 +167,17 @@ impl Grid {
     // Shift its boundaries between scans and bound the cost in carrier swarms.
     pub fn separate(&mut self, a: &mut Ships, n: usize, step: i32) {
         self.near.fill(-1);
-        let ox = ((step * 37) & 127) as f32;
-        let oy = ((step * 71) & 127) as f32;
-        let oz = ((step * 41) & 127) as f32;
+        let ox = ((step * 67) & 511) as f32;
+        let oy = ((step * 113) & 511) as f32;
+        let oz = ((step * 47) & 511) as f32;
         for i in 0..n {
             if a.phase[i] != LIVE {
                 continue;
             }
-            let x = a.x[i] + a.vx[i] * 0.13;
-            let y = a.y[i] + a.vy[i] * 0.13;
-            let z = a.z[i] + a.vz[i] * 0.13;
-            let cell = |u: f32| (u / 128.0).floor() as i32 as usize & 63;
+            let x = a.x[i] + a.vx[i] * 0.42;
+            let y = a.y[i] + a.vy[i] * 0.42;
+            let z = a.z[i] + a.vz[i] * 0.42;
+            let cell = |u: f32| (u / 512.0).floor() as i32 as usize & 63;
             let k = cell(x + ox) | (cell(y + oy) << 6) | (cell(z + oz) << 12);
             let mut j = self.near[k];
             self.next[i] = j;
@@ -188,17 +188,24 @@ impl Grid {
                 }
                 let b = j as usize;
                 j = self.next[b];
-                let dx = x - a.x[b] - a.vx[b] * 0.13;
-                let dy = y - a.y[b] - a.vy[b] * 0.13;
-                let dz = z - a.z[b] - a.vz[b] * 0.13;
+                let mut dx = x - a.x[b] - a.vx[b] * 0.42;
+                let mut dy = y - a.y[b] - a.vy[b] * 0.42;
+                let mut dz = z - a.z[b] - a.vz[b] * 0.42;
                 let d2 = squared(dx, dy, dz);
                 let r = a.r[i] + a.r[b];
-                let clearance = r * 1.04 + 9.0;
+                let clearance = 148.0 + r * 1.45;
                 if d2 > clearance * clearance {
                     continue;
                 }
-                let d = d2.sqrt().max(0.01);
-                let impulse = ((clearance - d) * 4.9).min(85.0) / d;
+                let mut d = d2.sqrt();
+                if d < 0.01 {
+                    // Deterministic escape even for an exact overlap.
+                    dx = 0.0;
+                    dy = if (i ^ b) & 1 == 0 { 1.0 } else { -1.0 };
+                    dz = 0.0;
+                    d = 1.0;
+                }
+                let impulse = ((clearance - d) * 0.76).min(97.0) / d;
                 let share = impulse * a.r[b] / r;
                 let other = impulse - share;
                 a.vx[i] += dx * share;

@@ -186,6 +186,34 @@ body[data-page='campaign']:before {
 .warchoices select {
   font-size: 15px;
 }
+.warfields .doctrine {
+  margin: 10px 0 0;
+  line-height: 1.32;
+  color: #b6c7d8;
+  font-size: 14px;
+}
+.war .team .strength {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+}
+.strength small {
+  font: 11px var(--mono);
+  letter-spacing: 0.03em;
+  color: #c6d5e5;
+}
+@media (max-width: 760px) {
+  .warfields .doctrine {
+    font-size: 12px;
+  }
+  .war .team .strength {
+    justify-items: center;
+    gap: 0;
+  }
+  .strength small {
+    font-size: 9px;
+  }
+}
 .scale {
   grid-row: 1;
   grid-column: 2;
@@ -300,6 +328,15 @@ body[data-page='campaign']:before {
   justify-content: center;
   top: 0;
   left: 0;
+}
+#tags .wing-marker {
+  border-radius: 0;
+  border-bottom: 2px solid currentColor;
+  box-shadow: 0 2px 0 -1px #0008;
+  opacity: 0.8;
+}
+#tags .wing-marker span {
+  display: none;
 }
 #tags .outline {
   border: 1px solid currentColor;
@@ -886,15 +923,29 @@ body[data-page='battle'] #space {
   margin: 0;
 }
 #dialog:has(.war-map) {
-  width: min(554px, 94vw);
+  width: min(1000px, 95vw);
+  max-height: 96dvh;
+}
+.map-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.14fr);
+  gap: 28px;
+}
+.map-tools > .row:first-child {
+  justify-content: space-between;
+  gap: 6px;
+}
+.map-tools small {
+  letter-spacing: 0.025em;
 }
 #dialog:has(.war-map) article {
   padding-block: 16px;
 }
 #toast {
   z-index: 45;
-  max-width: min(460px, 88vw);
+  max-width: min(600px, 88vw);
   width: max-content;
+  text-wrap: balance;
 }
 @media (max-width: 760px) {
   #territory {
@@ -955,6 +1006,65 @@ body[data-page='battle'] #space {
   }
   #app:has(#territory:not([hidden])) #phase {
     bottom: 85px;
+  }
+}
+/* Keep both system navigation and territory buttons reachable on touch
+   screens. The inspector replaces the territory strip below the camera. */
+@media (max-width: 760px) and (min-height: 561px) {
+  .war .zoom {
+    gap: 0;
+  }
+  .war .zoom .tool {
+    min-height: 38px;
+    width: 36px;
+  }
+  .war .zoom:has(+ #selection:not(:empty)) {
+    transform: none;
+    top: clamp(149px, calc(50% - 164px), calc(100% - 476px));
+  }
+  #phase {
+    font-size: 11px;
+    line-height: 1.35;
+    padding-inline: 8px;
+    letter-spacing: 0.04em;
+    width: max-content;
+    max-width: calc(100vw - 16px);
+    white-space: normal;
+  }
+}
+@media (max-height: 560px) and (min-width: 561px) {
+  .war #selection {
+    left: 9px;
+    bottom: 64px;
+    width: min(325px, 44vw);
+    padding: 3px 8px 8px;
+    gap: 3px;
+  }
+  .war #selection .mini {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 3px;
+    margin-top: 2px;
+  }
+  .war #selection .mini button {
+    font-size: clamp(10px, 1.7vw, 13px);
+    letter-spacing: 0;
+    min-height: 31px;
+    padding-inline: 0;
+  }
+  .war #selection .tool {
+    width: 32px;
+    min-height: 30px;
+  }
+  .war #selection small {
+    font-size: 10px;
+    letter-spacing: 0;
+  }
+}
+@media (max-height: 380px) and (min-width: 561px) {
+  .war #selection {
+    max-height: calc(100dvh - 147px);
+    overflow: auto;
   }
 }
 @media (max-width: 359px) {
@@ -1299,6 +1409,15 @@ body[data-page='battle'] #vectors {
   align-items: center;
   justify-content: space-between;
 }
+#scope .pressure {
+  padding-top: 0;
+  font-size: 11px;
+  background: linear-gradient(90deg, #5adeff var(--split), #ff8155 var(--split)) left bottom / 100%
+    2px no-repeat;
+}
+#scope .pressure[hidden] {
+  display: none;
+}
 .local-counts span:last-child {
   color: #ff8155;
 }
@@ -1311,9 +1430,6 @@ body[data-page='battle'] #vectors {
   padding: 7px;
   font-size: 15px;
   white-space: normal;
-}
-#dialog:has(.war-map) {
-  width: min(1000px, 95vw);
 }
 .map-body {
   display: grid;
@@ -1358,6 +1474,18 @@ body[data-page='battle'] #vectors {
   color: var(--side);
   border-left: 2px solid currentColor;
 }
+.maplist .push {
+  display: inline-block;
+  width: 15px;
+  height: 10px;
+  margin-left: 8px;
+  background: #5adeff;
+  clip-path: polygon(0% 40%, 55% 40%, 55% 0, 100% 50%, 55% 100%, 55% 60%, 0% 60%);
+}
+.maplist .push.side-1 {
+  background: #ff8155;
+  transform: rotate(180deg);
+}
 .maplist button strong {
   text-align: left;
   font-weight: 600;
@@ -1376,9 +1504,40 @@ body[data-page='battle'] #vectors {
     left: 10px;
   }
 }
+@media (min-width: 761px) and (max-height: 841px) {
+  #dialog:has(.war-map) header {
+    padding-block: 8px;
+  }
+  #dialog:has(.war-map) article {
+    padding-block: 10px;
+  }
+  .map-body > div,
+  .map-body .map-theater,
+  .war-map {
+    gap: 8px;
+  }
+  .map-teams > div {
+    gap: 3px;
+    padding-block: 7px;
+  }
+  .mapstops button {
+    padding-block: 6px;
+  }
+  .maplist button {
+    min-height: 28px;
+  }
+  #strategic-radar {
+    aspect-ratio: 1.93;
+  }
+}
 @media (max-width: 920px) {
-  .map-body {
+  .map-body,
+  .map-tools {
     gap: 12px;
+  }
+  .maplist .push {
+    width: 11px;
+    margin-left: 3px;
   }
   .maplist {
     gap: 4px;
@@ -1393,8 +1552,15 @@ body[data-page='battle'] #vectors {
   }
 }
 @media (max-width: 760px) {
-  .map-body {
+  .map-body,
+  .map-tools {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .map-body .map-theater {
+    grid-row: 1;
+  }
+  .maplist button {
+    min-height: 36px;
   }
 }
 @media (max-width: 719px), (max-height: 539px) {

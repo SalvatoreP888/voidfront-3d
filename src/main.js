@@ -13,6 +13,7 @@ import { radar, selectContact } from './front-map.js'
 import { armada, campaign, scales, systemNames, frontNames } from './simulation/theater.js'
 import {
   briefing,
+  battlePlan,
   renderChart,
   clearChart,
   fmt,
@@ -89,7 +90,7 @@ const library = assetLibrary({ modal, toast, view, audio })
 const prefs = read('prefs', { speed: 30, guides: false, cam: 'Director' })
 const trailModes = ['Adaptive', 'Sparse', 'Off']
 const names = factions.map((f) => f.name),
-  speeds = [1, 10, 30, 60, 120, 240]
+  speeds = [1, 10, 15, 30, 60, 120, 240]
 let page = 'home',
   scenario = 0,
   config = structuredClone(scenes[0]),
@@ -107,6 +108,7 @@ let b = null,
   team = 0,
   notice,
   trial = false
+let announced = 0
 let playback = null,
   recording = null,
   cursor = 0,
@@ -180,7 +182,7 @@ function home() {
  <nav>${primary('campaign', 'Three-system war', 'battle')}
  ${save ? button('resume', 'Resume battle', 'play') : ''}
  ${button('stage', 'Skirmishes', 'focus')}${button('studio', 'Fleet studio', 'fleet')}${button('yard', 'Shipyard', 'yard')}${button('records', 'Battle records', 'log')}${button('settings', 'Settings', 'settings')}</nav></section>
- <footer class="homefoot">${tool('sound', audio.enabled ? 'Mute' : 'Enable audio', audio.enabled ? 'sound' : 'mute')}${tool('full', 'Fullscreen')}${button('help', 'Field guide', 'help', 'quiet')}${button('assets', 'Asset library', 'yard', 'quiet')}<span class="grow"></span><span class="ver">${stripe} V 0.4.0</span></footer>`
+ <footer class="homefoot">${tool('sound', audio.enabled ? 'Mute' : 'Enable audio', audio.enabled ? 'sound' : 'mute')}${tool('full', 'Fullscreen')}${button('help', 'Field guide', 'help', 'quiet')}${button('assets', 'Asset library', 'yard', 'quiet')}<span class="grow"></span><span class="ver">${stripe} V 0.5.0</span></footer>`
   const sparks = $('.embers')
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
     for (let i = 0; i < 27; i++) {
@@ -328,8 +330,8 @@ function help() {
   modal(
     'Field guide',
     `<h3>Three-system war</h3><p>Sol and Nidus assemble their fleets and enter Alpha Centauri from opposite gates. Nine sectors form a moving front. Wings cruise between them, slow down for battle and call for reinforcements. A stronger line pushes the enemy away from a relay. Watch for raids on the four high-orbit supply stations. When your gate and a station on a flank are secure, reinforcements can jump straight to that station.</p>
- <h3>Taking territory</h3><p>Hold your gate to capture Concord and hold Concord to take the far gate. This supply line brings reserves closer. Hold both gates and Concord together for ten simulation seconds, eliminate the enemy, or lead on points at the 210-second ceasefire. Concord earns three points per second. Each gate, relay and supply station earns one.</p>
- <h3>Follow the fighting</h3><p>Press N for the next active battle, or click a contact on the radar. Press 2 to see the whole battlefield and select a sector. C follows a ship in that fight. The line bends with local pressure. Blue and orange counts show the ships on station. M opens the full map. T cycles adaptive, sparse and disabled weapon trails in wars. R hides the radar.</p>
+ <h3>Taking territory</h3><p>Hold your gate to capture Concord and hold Concord to take the far gate. This supply line brings reserves closer. Hold both gates and Concord together for five mission minutes (10 seconds at 30×), eliminate the enemy, or lead on points at 01:45:00 on the war clock. Every 30 mission seconds, Concord earns three points and each gate, relay and supply station earns one.</p>
+ <h3>Follow the fighting</h3><p>Press N for the next active battle, or click a contact on the radar. Press 2 to see the whole battlefield and select a sector. C follows a ship in that fight. Blue and orange counts show ships on station. The pressure percentages on the radar account for remaining hull, shields, distance from the line and doctrine. The line takes time to respond. Arrows on the war map show which side is advancing. M opens the full map. T cycles adaptive, sparse and disabled weapon trails in wars. R hides the radar.</p>
  <h3>Cinema</h3><p>Press L or select Watch in cinema on the war briefing. The Director follows the invasion from Earth orbit through the jump, then chooses a firing ship and its opponent at each cut. Move the pointer or tap for playback controls. Dynamic speed slows down for close passes and speeds up in transit. Steady speed holds 30×. Space pauses, and Escape or L returns to your current battle speed. Reduced camera effects disable speed changes and bank. Once fighting starts, choose a sector to keep the Director there, press N for the next battle or V to include every front. X changes the angle. Press K for a clean PNG, including when paused.</p>
  <h3>Record a clip</h3><p>In cinema on a supported browser, press Shift + R to play and start a recording. Press it again to save. Clips include the game sound if enabled when you start. The picture is clean of controls and labels. Pausing, leaving cinema or reaching 60 seconds also saves the clip. Use the save icon in cinema to download the last clip again. Recording runs at your device’s speed.</p>
  <h3>Command map · B</h3><p>Drag from one station to another or choose an origin and target from the lists. Commit whole wings along a direct route or send them above or below the front. The map estimates arrival on the mission clock. Join front returns control to the fleet on arrival. Hold station keeps the wings there until released. Send &amp; follow rides with the lead ship.</p>
@@ -380,6 +382,7 @@ async function enter(next, save = null, record = null, test = false, film = fals
   try {
     await view.load(next, prefs.quality || 0)
     b = next
+    announced = b.events?.length ?? 0
     renderedTick = -1
     lastLead = 0
     trial = save?.trial ?? test
@@ -404,6 +407,7 @@ async function enter(next, save = null, record = null, test = false, film = fals
       else if (b.firstArrival.some((t) => t >= 0)) view.sector(b, save.front)
     }
     show('battle')
+    if (view.fallback && !hidden) toast('WebGL unavailable · Using simplified 3D graphics')
     view.draw(b, 0)
     refresh()
     previous = performance.now()
@@ -451,9 +455,9 @@ async function resume() {
     let data = read('battle', null)
     if (data?.war) data = await retrieve('war')
     if (!data) return toast('No saved battle')
-    const migrated = data.state.war && !data.state.a.group
+    const migrated = data.state.war && !data.state.flightVersion
     await enter(data.state.war ? War.restore(data.state) : Battle.restore(data.state), data)
-    if (migrated) toast('Earlier save restored · Wings reassigned to the expanded front')
+    if (migrated) toast('Earlier save restored · Wings updated to use naval formations')
   } catch {
     toast('Unable to load that save')
   }
@@ -469,7 +473,7 @@ function hud() {
     return
   }
   app.innerHTML = `<div class="top">${tool('menu', 'Battle menu')}
- ${[0, 1].map((i) => `${i ? '<div class="clock"><small id="pace"></small><b id="time"></b></div>' : ''}<button class="team" data-act="orders-${i}" style="--side:${teams[i]}"><span>${names[b.config.fleets[i].faction]}</span><strong id="fleet${i}"></strong><i id="bar${i}"></i></button>`).join('')}
+ ${[0, 1].map((i) => `${i ? '<div class="clock"><small id="pace"></small><b id="time"></b></div>' : ''}<button class="team" data-act="orders-${i}" style="--side:${teams[i]}"><span>${names[b.config.fleets[i].faction]}</span><div class="strength"><strong id="fleet${i}"></strong>${b.war ? `<small id="points${i}"></small>` : ''}</div><i id="bar${i}"></i></button>`).join('')}
  ${tool('sound', audio.enabled ? 'Mute' : 'Enable audio', audio.enabled ? 'sound' : 'mute')}</div>
  ${b.war ? routeBar() : ''}
  <div id="tags"></div><div id="status"></div>
@@ -512,13 +516,19 @@ function selection() {
     return
   }
   el.style.setProperty('--side', teams[s.side])
-  el.innerHTML = `<div class="row"><strong>${view.selected.length > 1 ? fmt(view.selected.length) + ' selected' : esc(s.name)}</strong><small>${classes[s.bp.kind]}</small><span class="grow"></span>${tool('clearSelect', 'Deselect', 'close')}</div>
- <small id="state"></small>${order === 'move' ? coordinateOrder(s) : ''}<div class="row mini">
+  el.innerHTML = `<div class="row"><strong>${view.selected.length > 1 ? fmt(view.selected.length) + ' selected' : esc(s.name)}</strong><small>${view.selected.length > 1 ? 'Lead · ' + esc(s.name) : classes[s.bp.kind]}</small><span class="grow"></span>${tool('clearSelect', 'Deselect', 'close')}</div>
+ <small id="state"></small>${b.war ? '<small id="fire-solution" hidden></small>' : ''}${order === 'move' ? coordinateOrder(s) : ''}<div class="row mini">
  ${button('follow', 'Follow')}${b.war ? button('wing', 'Wing') + button('redirect', 'Reinforce') : ''}${button('systems', 'Systems')}${button('move', 'Move', '', order === 'move' ? 'active' : '')}${button('attack', 'Target', '', order === 'attack' ? 'active' : '')}${b.wide ? button('jump', 'Jump') : ''}${button('hold', 'Hold')}${button('auto', 'Auto')}</div>`
 }
 function refresh() {
   if (hidden || !$('#time')) return
-  if (b.war) updateRoute(b, view, skipping)
+  if (b.war) {
+    updateRoute(b, view, skipping)
+    for (; announced < b.events.length; announced++) {
+      const e = b.events[announced]
+      if (e.priority && b.tick - e.tick < 210) toast(e.text)
+    }
+  }
   if (view.selected.length) {
     const previous = view.selected
     const alive = previous.filter((id) => live(b, id))
@@ -529,6 +539,7 @@ function refresh() {
   }
   for (const i of [0, 1]) {
     $('#fleet' + i).textContent = fmt(b.count[i]) + (b.wide ? ' · ' + b.score[i] + ' pts' : '')
+    if (b.war) $('#points' + i).textContent = fmt(b.score[i]) + ' pts'
     $('#bar' + i).style.width = (b.count[i] / b.deployed[i]) * 100 + '%'
   }
   $('#time').textContent = time(b.tick)
@@ -562,15 +573,35 @@ function refresh() {
       s.decision +
       (b.war ? ' · ' + frontNames[s.sector] : '')
   else if ($('#state')) selection()
+  const solution = $('#fire-solution')
+  if (solution) {
+    const enemy = s && b.target(s.id)
+    solution.hidden = !enemy
+    if (enemy) {
+      solution.style.color = teams[1 - s.side]
+      const armament = !enemy.working
+        ? 'Guns offline'
+        : !enemy.inRange
+          ? 'Out of range'
+          : enemy.inRange + '/' + enemy.working + ' guns in range'
+      solution.textContent =
+        (enemy.focused ? 'Priority ' : 'Target ') + enemy.name + ' · ' + armament
+    }
+  }
+  const following = $('#selection [data-act=follow]')
+  if (following)
+    following.classList.toggle('active', view.mode === 'Follow' && view.follow === s?.id)
   $('#status').textContent = order
     ? (order === 'move' ? 'Choose a destination' : 'Choose an enemy vessel') + ' · Esc to cancel'
-    : view.mode === 'Orbit'
-      ? 'Orbiting ' + view.body.name
-      : view.mode === 'Follow'
-        ? 'Following ' + (shipAt(b, view.follow)?.name || 'ship')
-        : !b.war && b.tick < 245
-          ? 'Drag to orbit · Select a ship to command'
-          : ''
+    : view.mode === 'Wreck'
+      ? view.loss.name + ' destroyed' + (view.front >= 0 ? ' · ' + frontNames[view.front] : '')
+      : view.mode === 'Orbit'
+        ? 'Orbiting ' + view.body.name
+        : view.mode === 'Follow'
+          ? 'Following ' + (shipAt(b, view.follow)?.name || 'ship')
+          : !b.war && b.tick < 245
+            ? 'Drag to orbit · Select a ship to command'
+            : ''
 }
 function jump() {
   const group = selected(),
@@ -606,7 +637,7 @@ function orders() {
        `<span style="color:${n.owner ? teams[(n.owner + 1) / 2] : 'white'}">${n.name}<b>${Math.abs(Math.round(n.control * 100))}%</b></span>`,
    )
    .join('')}</div>
- <small>${b.score[team]} points · ${fmt(b.traffic[team][3])} in transit · ${b.hold[team]} / 10 seconds held</small>`
+ <small>${b.score[team]} points · ${fmt(b.traffic[team][3])} in transit · ${time(b.hold[team] * 60).slice(3)} / 05:00 held</small>`
      : ''
  }
  ${button('selectAll', 'Select ' + fmt(b.count[team]) + ' ships', 'fleet')}${button('flag', 'Follow command ship', 'focus', '', '' + (!live(b, b.flag[team]) ? 'disabled' : ''))}
@@ -1010,12 +1041,16 @@ function action(act) {
         follow: followOrder,
       })
       break
-    case 'map':
+    case 'map': {
       if (!b.war) return
       modal('War map', warMap(b))
-      radar($('#strategic-radar'), b, view.front, true)
+      const chart = $('#strategic-radar')
+      const observer = new ResizeObserver(() => radar(chart, b, view.front, true))
+      observer.observe(chart)
+      releaseRoom = () => observer.disconnect()
       renderChart()
       break
+    }
     case 'orbit': {
       const bodies = view.space.groups.get(view.system)?.items
       if (!b.war || !bodies) return
@@ -1323,6 +1358,12 @@ function action(act) {
   }
 }
 document.addEventListener('click', (e) => {
+  const button = e.target.closest('button')
+  // A pointer click followed by Space is a request to toggle playback.
+  // Retain normal keyboard activation when the player tabs to a button.
+  if (page === 'battle' && e.detail && button === document.activeElement && !dialog.open)
+    button.blur()
+  if (!dialog.open && e.target.closest('dialog')) return
   if (e.target.matches('.radar')) return action('sector-' + selectContact(e.target, e))
   const key = e.target.closest('[data-act]')?.dataset.act
   if (key) action(key)
@@ -1359,13 +1400,13 @@ document.addEventListener('input', (e) => {
     if (el.value !== '' && n !== num) el.value = num
     return
   }
-  if (/^(nation|formation|waves)[01]$/.test(k)) {
+  if (/^(nation|formation|waves|stance)[01]$/.test(k)) {
     const field = k.slice(0, -1)
-    config.fleets[Number(k.at(-1))][field === 'nation' ? 'faction' : field] = n
-    return
-  }
-  if (k === 'stance0' || k === 'stance1') {
-    config.fleets[+k.slice(-1)].stance = n
+    const side = Number(k.at(-1))
+    const fleet = config.fleets[side]
+    fleet[field === 'nation' ? 'faction' : field] = n
+    const plan = $('#plan' + side)
+    if (plan) plan.textContent = battlePlan(fleet)
     return
   }
   switch (k) {
@@ -1489,6 +1530,9 @@ dialog.addEventListener('cancel', (e) => {
   }
 })
 window.addEventListener('keydown', (e) => {
+  // Chromium can keep focus on a closed dialog's submit button until
+  // the next paint. Space must never repeat the order that just closed it.
+  if (!dialog.open && e.target.closest('dialog')) e.target.blur()
   const room = { KeyB: '.command-room', KeyY: '.timeline', KeyM: '.war-map' }[e.code]
   if (
     dialog.open &&
@@ -1525,12 +1569,18 @@ window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') show('home')
     return
   }
-  if (e.code === 'Space' && e.target.tagName === 'BUTTON' && e.target.matches(':focus-visible'))
+  if (
+    e.code === 'Space' &&
+    e.target.tagName === 'BUTTON' &&
+    e.target === document.activeElement &&
+    e.target.matches(':focus-visible')
+  )
     return
   if (
-    view.mode === 'Free' &&
+    (view.mode === 'Free' || view.mode === 'Wreck') &&
     ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'ShiftLeft'].includes(e.code)
   ) {
+    view.mode = 'Free'
     view.keys.add(e.code)
     return
   }
@@ -1599,7 +1649,11 @@ canvas.addEventListener(
   },
   { passive: false },
 )
+canvas.onpointerleave = () => {
+  view.hover = view.pointer = null
+}
 canvas.onpointerdown = (e) => {
+  view.hover = view.pointer = null
   canvas.setPointerCapture(e.pointerId)
   touches.set(e.pointerId, e)
   drag = { x: e.clientX, y: e.clientY, moved: touches.size > 1 }
@@ -1610,7 +1664,7 @@ canvas.onpointermove = (e) => {
     view.destination.y = e.clientY
   }
   if (!drag) {
-    view.hover = view.pick(b, e.clientX, e.clientY)?.id
+    view.pointer = { x: e.clientX, y: e.clientY }
     return
   }
   const dx = e.clientX - drag.x,
@@ -1832,6 +1886,7 @@ function frame(now) {
       const op = b.operations[view.tracking - 1]
       if (view.mode !== 'Chase' || !op || op.end != null) view.tracking = 0
       else if (!live(b, view.follow) && live(b, op.leader)) {
+        if (!hidden) toast('Lead ship lost · Now following ' + shipAt(b, op.leader).name)
         view.lock(b, op.leader, true, view.deck)
         view.tracking = op.id
         view.snap = true
@@ -1845,6 +1900,8 @@ function frame(now) {
       lastPaint = now
     }
     if (now - lastHud > 130) {
+      if (view.pointer && !hidden && !dialog.open)
+        view.hover = view.pick(b, view.pointer.x, view.pointer.y)?.id
       refresh()
       lastHud = now
     }

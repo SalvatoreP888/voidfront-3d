@@ -10,6 +10,13 @@ const target = new Quaternion()
 const bank = new Quaternion()
 const localX = new Vector3(1, 0, 0)
 
+// A fighter banks into a new course quickly. A carrier should still be
+// turning as its next salvo rolls down the deck. Use the same helm response
+// for the exterior model and a camera mounted to the superstructure.
+export function helm(kind) {
+  return kind < 2 ? 5.2 : kind < 4 ? 2.35 : 1.34
+}
+
 export function orient(matrix, states, id, now, side, x, y, z, response) {
   const offset = 5 * id
   previous.fromArray(states, offset)

@@ -1237,14 +1237,14 @@ dialog .row .grow {
   .yardbody > .col:last-child {
     padding: 14px;
   }
-  .zoom {
+  #app:not(.war) .zoom {
     flex-direction: row;
     right: 50%;
     transform: translateX(50%);
     top: auto;
     bottom: 72px;
   }
-  .zoom:has(+ #selection:not(:empty)) {
+  #app:not(.war) .zoom:has(+ #selection:not(:empty)) {
     bottom: auto;
     top: 70px;
     right: 12px;

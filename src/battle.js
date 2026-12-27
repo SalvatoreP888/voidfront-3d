@@ -85,8 +85,8 @@ export class Battle {
     this.templates = []
     this.wide = config.mode === 1
     const size = Math.max(...config.fleets.map(total))
-    this.span = this.wide ? 1320 : Math.max(800, Math.sqrt(size) * 57)
-    this.height = this.wide ? 660 : Math.max(480, this.span * 0.57)
+    this.span = this.wide ? 1320 : Math.max(800, Math.sqrt(size) * 77)
+    this.height = this.wide ? 660 : Math.max(480, this.span * 0.76)
     if (this.wide)
       for (let j = 0; j < 21; j++)
         this.nodes.push({
@@ -101,32 +101,43 @@ export class Battle {
       this.wings.push(this.design(stock(f.faction, 0)))
       list.sort((a, b) => this.templates[b.type].cost - this.templates[a.type].cost)
       let n = 0
-      const cols = Math.ceil(Math.sqrt(total(f) * 1.45))
+      const ranks = Math.min(5, Math.ceil(total(f) / 122) + 1)
+      const rankSize = Math.ceil(total(f) / ranks)
+      const cols = Math.ceil(Math.sqrt(rankSize * 2.4))
+      const pitch = Math.min(156, (this.height * 1.74) / cols)
+      const decks = Math.ceil(rankSize / cols)
       for (const { type, count } of list)
         for (let j = 0; j < count; j++) {
-          const row = Math.floor(n / cols),
-            pos = n % cols,
-            slot = (pos % 2 ? 1 : -1) * Math.ceil(pos / 2)
+          const rank = Math.floor(n / rankSize)
+          const row = Math.floor((n % rankSize) / cols)
+          const file = (n % rankSize) % cols
+          const width = Math.min(cols, Math.min(rankSize, total(f) - rank * rankSize) - row * cols)
           const sign = side ? -1 : 1
           const dist = this.wide ? 1050 : this.span * 0.72
-          const pitch = Math.min(104, (this.height * 1.78) / cols)
-          let y = slot * pitch,
-            x = -dist + row * pitch * 0.89
-          if (f.formation === 0) x -= Math.abs(y) * 0.23
-          if (f.formation === 2) y = y * 0.66 + (n % 2 ? 1 : -1) * this.height * 0.32
+          let y = (file - (width - 1) * 0.5) * pitch
+          let x = -dist + rank * pitch * 0.76
+          if (f.formation === 0) x -= Math.abs(y) * 0.18
+          if (f.formation === 2) y = y * 0.64 + (y > 0 ? 1 : -1) * this.height * 0.31
           const ship = this.spawn(
             side,
             type,
             x * sign + (this.rand() - 0.5) * 14,
             y + (this.rand() - 0.5) * 18,
           )
+          ship.z = ship.laneZ =
+            (row - (decks - 1) * 0.5 + ((rank % 2) - 0.5) * 0.42) * pitch + ship.z * 0.18
           if (n++ === 0) this.flag[side] = ship.id
         }
     }
     this.record('Fleets deployed')
   }
   design(bp) {
-    this.templates.push({ ...stats(bp), bp })
+    const d = stats(bp)
+    this.templates.push({
+      ...d,
+      bp,
+      reach: d.guns.reduce((sum, i) => sum + weapons[bp.grid[i]][3], 0) / d.guns.length,
+    })
     return this.templates.length - 1
   }
   rand() {
@@ -173,10 +184,13 @@ export class Battle {
       born: this.tick,
       jumpReady: 0,
       dead: null,
-      breakUntil: 0,
+      nextMount: 0,
+      mount: 0,
       revision: 0,
     }
     // Blueprint references are shared and derived. Snapshots store their index only.
+    s.laneY = y
+    s.laneZ = s.z
     this.attach(s)
     systems(s)
     this.ships.push(s)
@@ -220,6 +234,7 @@ export class Battle {
       this.reinforce(side)
       return
     }
+    let slot = 0
     for (const id of ids) {
       const s = this.ships[id]
       if (!s || s.dead !== null) continue
@@ -229,10 +244,28 @@ export class Battle {
         s.jumpReady = this.tick + 900
         s.order = { kind, value, arrive: this.tick + 120 }
         this.effect('warp', s, s.d.r * 1.5, s.side)
+      } else if (kind === 'move' && ids.length > 1) {
+        const cols = Math.ceil(Math.cbrt(ids.length * 2))
+        const rows = Math.ceil(ids.length / (cols * cols))
+        const width = Math.min(cols, ids.length)
+        const levels = Math.min(cols, Math.ceil(ids.length / cols))
+        const pitch = Math.min(128, (this.height * 0.92) / levels)
+        const place = (v, n, index, bound) => {
+          const edge = bound - ((n - 1) * pitch) / 2
+          return clamp(v, -edge, edge) + (index - (n - 1) / 2) * pitch
+        }
+        s.order = {
+          kind,
+          value: {
+            x: place(value.x, rows, Math.floor(slot / (cols * cols)), this.span),
+            y: place(value.y, width, slot % cols, this.height),
+            z: place(value.z || 0, levels, Math.floor(slot / cols) % cols, this.height * 0.55),
+          },
+        }
+        slot++
       } else s.order = kind === 'auto' ? null : { kind, value }
       s.aim = null
       s.retarget = 0
-      s.breakUntil = 0
     }
   }
   canJump(s) {
@@ -345,69 +378,84 @@ export class Battle {
     s.retarget = this.tick + 80 + Math.floor(this.rand() * 35)
   }
   pilot(s, t) {
-    const stance = this.stance[s.side],
-      fighter = s.d.r < 16
-    const range = s.d.range * (fighter ? 0.32 : [0.62, 0.36, 0.81][stance])
-    const small = s.d.r < 30
+    const stance = this.stance[s.side]
+    const sign = s.side ? -1 : 1
+    const light = s.bp.kind < 2
+    const fighter = s.bp.kind === 0
+    const time = this.tick / 60
     const manual = s.order
-    let goal = t,
-      stop = range,
-      strafe = 0,
-      reverse = false
-    s.decision = small ? 'Closing in' : 'Holding firing line'
-    if (manual?.kind === 'move' || manual?.kind === 'hold') {
-      goal = manual.value
-      stop = 6
-      s.decision = manual.kind === 'hold' ? 'Holding position' : 'Moving to waypoint'
-      if (manual.kind === 'move' && sq(s, goal) < 24 ** 2) s.order = null
-    } else if (manual?.kind === 'attack') {
-      s.decision = 'Focus fire'
-      stop *= 0.74
-    } else if (!manual && this.wide) {
+    const range = s.d.reach * (fighter ? 0.67 : 0.83) * [1, 0.83, 1.1][stance]
+    const speed = s.d.speed * (0.25 + 0.75 * s.power) * s.engine * (stance === 1 ? 1.1 : 1)
+    const gap = Math.sqrt(sq(s, t))
+    const ordered = manual?.kind === 'move' || manual?.kind === 'hold'
+    let mark = null
+    if (this.wide && !manual) {
       let best = Infinity
       for (const n of this.nodes) {
-        if (n.control === (s.side ? 1 : -1)) continue
+        if (n.control === -sign) continue
         const distance = sq(s, n) * (1 + 0.4 * Math.sin(s.phase + n.y))
         if (distance < best) {
           best = distance
-          goal = n
+          mark = n
         }
       }
-      if (goal !== t) {
-        stop = 42
-        s.decision = 'Capturing ' + goal.name
-      }
-    } else if (
-      !manual &&
-      s.hull / s.d.hull < [0.25, 0.1, 0.43][stance] &&
-      s.shield < s.maxShield * 0.3
-    ) {
-      stop = 410
-      s.decision = 'Withdrawing'
-    } else if (fighter) {
-      if (sq(s, t) < 72 ** 2 && s.breakUntil < this.tick) s.breakUntil = this.tick + 76
-      reverse = s.breakUntil > this.tick
-      stop = 0
-      strafe = reverse ? 0.85 : 0.19
-      s.decision = reverse ? 'Breaking away' : 'Attack run'
-    } else if (small && sq(s, t) < (range + 110) ** 2) {
-      strafe = 0.55
-      s.decision = 'Flanking'
+      // Let the screen claim the station while the heavy guns cover it.
+      if (!light && gap < s.d.range + 75 && this.count[s.side] > 3) mark = null
     }
-    const dx = goal.x - s.x,
-      dy = goal.y - s.y,
-      dz = (goal.z || 0) - s.z,
-      d = Math.hypot(dx, dy, dz) || 1
-    const speed = s.d.speed * (0.25 + 0.75 * s.power) * s.engine * (stance === 1 ? 1.1 : 1)
-    const forward = reverse ? -0.8 : clamp((d - stop) / 80, -0.55, 1)
-    const lateral = (Math.cos(s.phase) < 0 ? 1 : -1) * strafe
-    let vx = ((dx * forward - dy * lateral) / d) * speed,
-      vy = ((dy * forward + dx * lateral) / d) * speed,
-      vz =
-        speed *
-        ((dz * forward) / d +
-          (goal === t ? Math.sin(this.tick * 0.015 + s.phase) * (fighter ? 0.26 : 0.065) : 0))
-    // Pilots steer away before contact.
+    let x, y, z
+    if (ordered) {
+      const p = manual.value
+      x = p.x
+      y = p.y
+      z = p.z || 0
+      s.decision = manual.kind === 'hold' ? 'Holding position' : 'Moving to waypoint'
+      if (manual.kind === 'move' && sq(s, p) < 24 ** 2) {
+        s.laneY = y
+        s.laneZ = z
+        s.order = null
+      }
+    } else if (mark) {
+      const angle = s.phase + time * 0.044
+      x = mark.x - sign * (62 + Math.cos(angle) * 27)
+      y = mark.y + Math.sin(angle) * 72
+      z = Math.sin(s.phase * 7) * 42
+      s.decision = 'Capturing ' + mark.name
+    } else {
+      const withdraw = !manual && s.hull < s.d.hull * [0.25, 0.1, 0.43][stance]
+      const run = Math.sin(time * 0.45 + Math.floor(s.id / 5) * 2.3)
+      const stand = withdraw ? range + 172 : range + (fighter ? run * 40 : 0)
+      const tack = time * 0.147
+      // Keep the original file, yielding laterally if the opposite line
+      // breaks up. A surviving detachment can still close the final gap.
+      const width = Math.max(44, stand * 0.46)
+      const breakaway = fighter ? 57 * Math.cos(tack * 3.8 + s.phase) : 0
+      const lane = s.laneY + sign * Math.sin(tack) * 142 + breakaway
+      x = t.x - sign * stand * 0.93
+      y = clamp(lane, t.y - width, t.y + width)
+      z = clamp(s.laneZ + run * (fighter ? 44 : 8), t.z - width * 0.6, t.z + width * 0.6)
+      s.decision = manual
+        ? 'Focus fire'
+        : withdraw
+          ? 'Withdrawing'
+          : gap > s.d.range
+            ? 'Closing to range'
+            : fighter
+              ? 'Screening'
+              : 'Firing broadside'
+    }
+    const dx = x - s.x,
+      dy = y - s.y,
+      dz = z - s.z
+    const d = Math.hypot(dx, dy, dz)
+    const throttle = ordered || mark ? 1 : 0.52 + 0.48 * clamp((d - 100) / 220, 0, 1)
+    const gain = Math.min(
+      ordered ? 1.28 : light ? 0.86 : 0.62,
+      (speed * throttle) / Math.max(0.01, d),
+    )
+    let vx = dx * gain,
+      vy = dy * gain,
+      vz = dz * gain
+    // Avoid a predicted close pass early, with the smaller ship giving way.
     const k = bucket(s.x, s.y)
     for (let i = -1; i <= 1; i++)
       for (let j = -1; j <= 1; j++) {
@@ -415,24 +463,25 @@ export class Battle {
         if (!list) continue
         for (const o of list) {
           if (s === o || o.dead !== null) continue
-          const dd = sq(s, o),
-            r = (s.d.r + o.d.r) * 0.92 + 8
-          if (dd >= r * r) continue
+          const px = s.x - o.x + (s.vx - o.vx) * 0.5,
+            py = s.y - o.y + (s.vy - o.vy) * 0.5,
+            pz = s.z - o.z + (s.vz - o.vz) * 0.5
+          const dd = px * px + py * py + pz * pz
+          const hulls = s.d.r + o.d.r
+          const clearance = hulls * 1.12 + (mark ? 53 : 91)
+          if (dd >= clearance * clearance) continue
           const len = Math.sqrt(dd) || 0.01,
-            push = ((((r - len) * o.d.r) / (o.d.r + s.d.r)) * 9) / len
-          vx += (s.x - o.x) * push
-          vy += (s.y - o.y) * push
-          vz += (s.z - o.z) * push
+            push = ((clearance - len) * o.d.r * 1.72) / (hulls * len)
+          vx += px * push
+          vy += py * push
+          vz += pz * push
         }
       }
-    const limit = Math.min(1, (speed + 18) / (Math.hypot(vx, vy, vz) || 1))
+    const limit = Math.min(1, speed / (Math.hypot(vx, vy, vz) || 1))
     s.ax = vx * limit
     s.ay = vy * limit
     s.az = vz * limit
-    s.desired =
-      small && Math.abs(vx) + Math.abs(vy) > 12
-        ? Math.atan2(vy, vx)
-        : Math.atan2(t.y - s.y, t.x - s.x)
+    if (Math.abs(vx) + Math.abs(vy) > 6) s.desired = Math.atan2(vy, vx)
   }
   fire(s, t, gun, k, distance) {
     const type = s.bp.grid[gun],
@@ -440,7 +489,12 @@ export class Battle {
     if (distance > range + t.d.r || s.energy < delay * 4) return
     const from = point(s, gun)
     const damage = power * (s.perk === 'Gunnery' ? 1.18 : 1) * (s.d.scale === 4 ? 0.48 : 1)
-    s.cd[k] = delay * (0.93 + 0.14 * this.rand())
+    // Heavy mounts take longer to re-lay on a crossing fighter. Dedicated
+    // scatterguns retain their close-defense cadence.
+    const track = t.bp.kind === 0 && s.d.r > 24 && type !== 'flak' ? 1.52 : 1
+    s.nextMount = this.tick + Math.round(track * 11)
+    s.mount = (k + 1) % s.d.guns.length
+    s.cd[k] = delay * track * (1.58 + 0.26 * this.rand())
     s.energy -= delay * 4
     if (type === 'rail' || type === 'gun') {
       const kick = (damage * 40) / s.hull
@@ -522,6 +576,8 @@ export class Battle {
         this.effect('warp', s, s.d.r * 2, s.side)
         s.x = n.x + Math.cos(s.phase) * 60
         s.y = n.y + Math.sin(s.phase) * 60
+        s.laneY = s.y
+        s.laneZ = 0
         s.vx = s.vy = s.ax = s.ay = s.vz = s.az = s.z = 0
         s.aim = null
         this.effect('warp', s, Math.max(35, s.d.r * 2), s.side)
@@ -535,7 +591,11 @@ export class Battle {
       s.energy -= 15
       s.launch = this.tick + Math.ceil(540 / s.bays)
       const wing = this.spawn(s.side, this.wings[s.side], s.x, s.y)
-      wing.z = s.z - 6
+      const beam = s.reserve % 2 ? 1 : -1
+      wing.z = s.z - s.d.r
+      wing.laneY = s.laneY + beam * (113 + (s.reserve % 3) * 89)
+      wing.laneZ = s.laneZ - 86
+      wing.vy = beam * 76
       this.effect('warp', wing, 24, s.side)
     }
     s.energy = Math.min(
@@ -564,7 +624,7 @@ export class Battle {
     const t = this.ships[s.aim]
     if (!t) return
     if ((this.tick + s.id) % 6 === 0 || this.tick === 1) this.pilot(s, t)
-    const response = Math.min(0.22, (DT * 115) / (s.d.r + 8))
+    const response = Math.min(0.095, (DT * 76) / (s.d.r + 12))
     s.vx += (s.ax - s.vx) * response
     s.vy += (s.ay - s.vy) * response
     s.vz += (s.az - s.vz) * response
@@ -573,10 +633,12 @@ export class Battle {
     s.y = clamp(s.y + s.vy * DT, -this.height, this.height)
     s.angle = turn(s.angle, s.desired, DT * (0.4 + 56 / s.d.r) * s.engine)
     const distance = Math.sqrt(sq(s, t))
-    for (let k = 0; k < s.d.guns.length; k++) {
-      if (s.cd[k] > 0) s.cd[k] -= DT
-      const gun = s.d.guns[k]
-      if (s.hp[gun] > 0 && s.cd[k] <= 0 && t.dead === null) this.fire(s, t, gun, k, distance)
+    const guns = s.d.guns
+    for (let k = 0; k < guns.length; k++) if (s.cd[k] > 0) s.cd[k] -= DT
+    if (this.tick < s.nextMount || t.dead !== null) return
+    for (let i = 0; i < guns.length && this.tick >= s.nextMount; i++) {
+      const k = (s.mount + i) % guns.length
+      if (s.hp[guns[k]] > 0 && s.cd[k] <= 0) this.fire(s, t, guns[k], k, distance)
     }
   }
   projectile(p) {
@@ -760,6 +822,10 @@ export class Battle {
       s.z ??= 0
       s.vz ??= 0
       s.az ??= 0
+      s.nextMount ??= 0
+      s.mount ??= 0
+      s.laneY ??= s.y
+      s.laneZ ??= s.z
       battle.attach(s)
     }
     for (const shot of battle.shots) {

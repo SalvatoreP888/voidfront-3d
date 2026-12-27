@@ -2,6 +2,7 @@ import { icon, time, stripe } from './interface.js'
 import { teams, factions } from './catalog.js'
 import { frontNames, systemNames } from './simulation/theater.js'
 import { staging, routes, routePlan, engaged } from './simulation/operations.js'
+import { bluePressure, supplyBlock } from './simulation/fronts.js'
 import { radar, selectContact } from './front-map.js'
 
 const number = new Intl.NumberFormat('en-US')
@@ -77,7 +78,24 @@ export function planner(w, side, api) {
   function showMovements() {
     const ops = list(w)
     get('orders-count').textContent = fmt(ops.length)
-    room.querySelector('.movements').innerHTML = ops.length
+    const finished = w.operations
+      .filter((op) => !engaged(op))
+      .sort((a, b) => b.end - a.end)
+      .slice(0, 3)
+    const reports = finished
+      .map((op) => {
+        const outcome =
+          op.state === 'joined'
+            ? 'Rejoined front'
+            : op.state === 'released'
+              ? 'Released'
+              : 'Dispersed'
+        return `<div class="dispatch-report" style="--fleet:${teams[op.side]}">
+        <strong>${frontNames[op.from]} → ${frontNames[op.to]}</strong>
+        <small>${outcome} · ${time(op.end)}</small></div>`
+      })
+      .join('')
+    const active = ops.length
       ? ops
           .map(
             (op) => `
@@ -88,6 +106,8 @@ export function planner(w, side, api) {
           )
           .join('')
       : '<p>No wings under direct command. The fleet will keep defending the line.</p>'
+    room.querySelector('.movements').innerHTML =
+      active + (reports ? '<p>Recent orders</p>' + reports : '')
   }
   function draw() {
     radar(chart, w, choosing === 'from' ? from : to, true, plan)
@@ -115,10 +135,22 @@ export function planner(w, side, api) {
         : 'Only ready wings can leave. Ships with separate orders keep them.'
     const enemy = n.presence[1 - side]
     const friendly = n.presence[side]
+    const blue = bluePressure(w, n)
+    const pressure =
+      blue === null || !friendly || !enemy
+        ? ''
+        : `<p title="Hull, shields, distance to the line and doctrine">Line pressure · <b style="color:${teams[0]}">Blue ${blue}%</b> / <b style="color:${teams[1]}">Orange ${100 - blue}%</b></p>`
+    const needs = supplyBlock(w.nodes, side, to)
+    const note =
+      needs >= 0
+        ? `Ships can engage here. Secure ${frontNames[needs]} first to capture this site.`
+        : order.hold
+          ? 'Guard the relay until released.'
+          : 'Reinforce the moving line, then rejoin fleet command.'
     get('destination-note').innerHTML =
       `<div><strong>${n.name}</strong><span>${n.owner === 0 ? 'Unclaimed' : n.owner === side * 2 - 1 ? 'Friendly' : 'Hostile'}</span></div>
-      <p><b style="color:${teams[side]}">${fmt(friendly)} friendly</b> · <b style="color:${teams[1 - side]}">${fmt(enemy)} hostile</b> on station</p>
-      <p>${order.hold ? 'Guard the relay until released.' : 'Reinforce the moving line, then rejoin fleet command.'}</p>`
+      <p><b style="color:${teams[side]}">${fmt(friendly)} friendly</b> · <b style="color:${teams[1 - side]}">${fmt(enemy)} hostile</b> on station</p>${pressure}
+      <p class="${needs >= 0 ? 'supply-warning' : ''}">${note}</p>`
     for (const cmd of ['send', 'watch']) plot(cmd).disabled = !plan
     draw()
   }
@@ -187,6 +219,7 @@ export function planner(w, side, api) {
     drag = null
   }
   room.onclick = (event) => {
+    if (!dialog.open || !room.isConnected) return
     const key = event.target.closest('[data-plot]')?.dataset.plot
     if (!key) return
     if (key.startsWith('side')) return team(+key.at(-1))
