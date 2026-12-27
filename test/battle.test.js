@@ -115,22 +115,42 @@ test('changing a seed changes the opening positions', () => {
     b = new Battle({ ...scenes[0], seed: 0 })
   assert.notEqual(a.ships[0].x, b.ships[0].x)
 })
-test('Conquest jumps take time and can be interrupted by losing a stronghold', () => {
+test('Conquest strongholds require continuous travel, including legacy jump orders', () => {
   const b = make(3)
   const ship = b.ships[0],
     destination = b.nodes[14]
-  b.command({ kind: 'jump', ids: [0], value: 14 })
-  assert.equal(ship.energy, 65)
-  run(b, 119)
-  assert.ok(Math.abs(ship.y - destination.y) > 200)
-  run(b, 1)
-  assert.ok(Math.hypot(ship.x - destination.x, ship.y - destination.y) < 61)
-  assert.ok(!b.canJump(ship))
+  b.effects = true
+  b.command({ kind: 'transfer', ids: [0], value: 14 })
+  assert.equal(ship.energy, 100)
+  let halfway = false
+  for (let i = 0; i < 1800 && ship.order; i++) {
+    const { x, y, z } = ship
+    b.step()
+    assert.ok(Math.hypot(ship.x - x, ship.y - y, ship.z - z) < 10)
+    assert.ok(!b.fx.some((e) => e.type === 'warp'))
+    if (i === 119) assert.ok(Math.abs(ship.y - destination.y) > 200)
+    if (Math.abs(ship.y) < 30) halfway = true
+  }
+  assert.ok(halfway)
+  assert.ok(Math.hypot(ship.x - destination.x, ship.y - destination.y) < 83)
+  assert.match(b.log[0].text, /arrived at East 1/)
   b.command({ kind: 'jump', ids: [1], value: 14 })
+  assert.equal(b.ships[1].order.kind, 'transfer')
   destination.control = 0
   run(b, 1)
   assert.equal(b.ships[1].order, null)
   assert.match(b.log[0].text, /interrupted/)
+})
+test('forward ownership cannot move the Conquest reserve entry point', () => {
+  const b = make(3)
+  for (const side of [0, 1]) {
+    b.reserves[side] = 1
+    const start = b.ships.length
+    for (const n of b.nodes) n.control = side ? 1 : -1
+    b.reinforce(side)
+    assert.ok(b.ships.length > start)
+    for (const s of b.ships.slice(start)) assert.ok(s.x * (side ? 1 : -1) > b.span * 0.9)
+  }
 })
 test('opposing hulls separate, conserving linear momentum', () => {
   const b = make(0),

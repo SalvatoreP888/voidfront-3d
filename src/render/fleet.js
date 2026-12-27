@@ -461,44 +461,25 @@ export class FleetRenderer {
       }
     }
   }
-  // At an orbital distance even a battleship is smaller than a pixel.
-  // Make the columns legible by resolving one drive plume per moving wing.
-  // Neither the bearing nor the head of the plume is a route prediction.
+  // At orbital distances mark a sampled wing at its actual position.
+  // A bearing streak looks like a second jump, even at convoy speed.
   passage(b, cam) {
     const a = b.a
     const fade = cap((cam.distance - 37000) / 69000, 0, 1)
-    const factor = Math.min(1, 300 / b.wings.length)
+    const factor = Math.min(1, 310 / b.wings.length)
     const e = this.viewProjection.elements
     for (let i = 0; i < b.n; i++) {
       if (a.wing[i] !== i || a.phase[i] !== LIVE) continue
       const group = a.group[i]
       if ((Math.imul(group, 2654435761) >>> 0) / 4294967296 > factor) continue
-      const dx = a.vx[i],
-        dy = a.vz[i],
-        dz = a.vy[i]
-      const speed = Math.sqrt(dx * dx + dy * dy + dz * dz)
-      if (speed < 1400) continue
-      const x = a.x[i] + dx * this.lead
-      const y = a.z[i] + dy * this.lead
-      const z = a.y[i] + dz * this.lead
+      const x = a.x[i] + a.vx[i] * this.lead
+      const y = a.z[i] + a.vz[i] * this.lead
+      const z = a.y[i] + a.vy[i] * this.lead
       const depth = e[3] * x + e[7] * y + e[11] * z + e[15]
       if (depth <= 0) continue
       const px = (2 * depth) / this.scale
-      const length = Math.min(6, (px * (18 + (group % 9))) / speed)
-      const light = fade * cap((speed - 1400) / 2320, 0, 1)
       const hue = teamHue[a.side[i]]
-      this.beams.add(
-        x - dx * length,
-        y - dy * length,
-        z - dz * length,
-        x,
-        y,
-        z,
-        1.65 * px,
-        hue,
-        light * 0.28,
-      )
-      this.particles.add(x, y, z, 11 * px, hue, light * 0.65)
+      this.particles.add(x, y, z, 6 * px, hue, fade * 0.68)
     }
   }
   distant(b, i, x, y, z, r, w) {
@@ -555,7 +536,7 @@ export class FleetRenderer {
     const fx = this.particles,
       beams = this.beams
     const phase = a ? a.phase[i] : -1
-    const charge = phase === SPOOL || phase === DROP || phase === WARP
+    const charge = phase === SPOOL || phase === WARP
     const pulse = 0.86 + 0.11 * Math.sin((i % 129) + this.time * 31)
     const thrust =
       (a ? cap(speed / 200, 0.27, 1.3) : cap(Math.hypot(s.vx, s.vy) / s.d.speed, 0.28, 1.2)) * pulse
@@ -1231,7 +1212,7 @@ export class FleetRenderer {
     this.illuminate(cam)
     for (const mesh of this.groups) mesh.count = 0
     this.actors(b, cam, lead, dt)
-    if (b.war && cam.system === 1 && cam.distance > 37000 && cam.trails === 0) this.passage(b, cam)
+    if (b.war && cam.system === 1 && cam.distance > 37000) this.passage(b, cam)
     if (!clean) this.waypoint(b, cam)
     this.landmarks(b, cam)
     this.salvos(b, cam)

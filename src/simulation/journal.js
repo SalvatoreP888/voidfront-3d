@@ -1,7 +1,7 @@
 import { LIVE, DROP } from './theater.js'
 
 // Keep a tactical trace, not full actor snapshots. Each contact uses a single
-// word (15-bit x, 15-bit y and faction). The complete war stays under 3 MiB.
+// word (15-bit x, 15-bit y and faction). Long crossings retain more widely spaced samples.
 function trace(w) {
   const a = w.a,
     step = Math.max(1, Math.ceil(w.n / 2048))

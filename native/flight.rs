@@ -9,12 +9,11 @@ fn arc(t: i32, period: i32) -> f32 {
 }
 
 #[inline(always)]
-fn cruise(d: f32, speed: f32, drive: f32, cruise: f32) -> (f32, f32) {
-    let brake = (d - 1510.0) * 0.81 + 146.0;
-    (
-        speed.max(cruise.min(brake) * drive),
-        if d > 7600.0 { 0.048 } else { 0.13 },
-    )
+fn passage(d: f32, drive: f32, limit: f32) -> (f32, f32) {
+    // Long orders use a single convoy throttle. Braking begins before a
+    // local engagement, regardless of the order or the distance travelled.
+    let speed = limit.min((d - 1500.0) * 0.042 + 116.0);
+    (speed * drive, if d > 6000.0 { 0.012 } else { 0.048 })
 }
 
 #[inline(always)]
@@ -25,7 +24,16 @@ fn accelerate(a: &mut Ships, i: usize, aim: [f32; 3], flow: [f32; 3], thrust: f3
 }
 
 #[inline(always)]
-fn travel(a: &mut Ships, i: usize, [mx, my, mz]: [f32; 3]) {
+fn travel(a: &mut Ships, i: usize, [mx, my, mz]: [f32; 3], limit: f32) {
+    // Collision avoidance, line drift and manual orders may change the
+    // heading. They cannot stack to exceed the ship's normal-space limit.
+    let v2 = squared(a.vx[i], a.vy[i], a.vz[i]);
+    if v2 > limit * limit {
+        let scale = limit / v2.sqrt();
+        a.vx[i] *= scale;
+        a.vy[i] *= scale;
+        a.vz[i] *= scale;
+    }
     a.x[i] = (a.x[i] + a.vx[i] * (1.0 / HZ as f32)).clamp(-mx, mx);
     a.y[i] = (a.y[i] + a.vy[i] * (1.0 / HZ as f32)).clamp(-my, my);
     a.z[i] = (a.z[i] + a.vz[i] * (1.0 / HZ as f32)).clamp(-mz, mz);
@@ -36,7 +44,7 @@ impl World {
     // Only take this path if no order, leader, or sensor can yield a target.
     // Resolve the same acceleration and bounds in actor order on every step.
     #[inline(always)]
-    pub(super) fn crossing(&mut self, i: usize, scan: bool) -> bool {
+    pub(super) fn crossing(&mut self, i: usize, scan: bool, coast: bool) -> bool {
         let a = &mut self.a;
         if a.target[i] >= 0
             || a.order[i] != 0
@@ -56,10 +64,64 @@ impl World {
         }
         let d = dist2.sqrt();
         let drive = a.speed[i] / self.models[a.kind[i] as usize].thrust;
-        let (speed, response) = cruise(d, a.speed[i], drive, self.cruise * g.cruise);
+        // Clear the ring along its normal before turning onto the assigned
+        // bearing. The first 22 seconds unfold gate lanes into sailing ranks.
+        // This is steering, not placement, and applies only to gate arrivals.
+        if a.leave[i] > 0 && self.tick - a.enter[i] < 60 * 23 {
+            let sign = 1. - 2. * a.side[i] as f32;
+            let rank = sign * a.slotX[i] / 20.;
+            let speed = (148. + rank).clamp(84., self.cruise);
+            accelerate(
+                a,
+                i,
+                [sign * speed, 0., -a.rallyX[i] / 20.],
+                [0.; 3],
+                drive,
+                0.024,
+            );
+            travel(a, i, self.bounds, self.cruise);
+            return true;
+        }
+        // Cruise escorts steer back into their own V after a close pass.
+        // Match the leader's velocity plus a small position correction.
+        // Reserve a little engine headroom so stragglers can catch up.
+        let lead = a.lead[i] as usize;
+        if a.flight[i] != 0
+            && lead != i
+            && a.order[lead] == 0
+            && a.phase[lead] == LIVE
+            && a.speed[lead] > 0.
+            && a.group[i] == a.group[lead]
+        {
+            let past = if lead < i { 1. / HZ as f32 } else { 0. };
+            let ex = a.x[lead] - a.x[i] - past * a.vx[lead] + a.slotX[i] - a.slotX[lead];
+            let ey = a.y[lead] - a.y[i] - past * a.vy[lead] + a.slotY[i] - a.slotY[lead];
+            let ez = a.z[lead] - a.z[i] - past * a.vz[lead] + a.slotZ[i] - a.slotZ[lead];
+            if squared(ex, ey, ez) < 1500. * 1500. {
+                let flow = [a.vx[lead] * drive, a.vy[lead] * drive, a.vz[lead] * drive];
+                accelerate(
+                    a,
+                    i,
+                    [ex, ey, ez],
+                    flow,
+                    0.34 * drive,
+                    if coast { 0.57 } else { 0.081 },
+                );
+                travel(a, i, self.bounds, self.cruise);
+                return true;
+            }
+        }
+        let (speed, response) = passage(d, drive, self.cruise * g.cruise);
+        // An unopposed helm update covers ten 50 ms acceleration responses.
+        let response = if coast {
+            1. - (1. - response).powi(10)
+        } else {
+            response
+        };
+
         let thrust = 1.3_f32.min(speed / d);
         accelerate(a, i, [dx, dy, dz], [0.0; 3], thrust, response);
-        travel(a, i, self.bounds);
+        travel(a, i, self.bounds, self.cruise);
         true
     }
     // Warships integrate first. Their launches are appended to the same
@@ -307,8 +369,8 @@ impl World {
         }
         a.target[i] = target;
         let dist = squared(dx, dy, dz).sqrt().max(0.001);
-        // The drive spools up continuously after emergence, cruises on
-        // ordinary thrust, then brakes well outside local weapons range.
+        // The same throttle cap applies between fronts and on the first
+        // crossing. A local fighter pass can use its own maneuvering speed.
         let cruising = dist > 1750.0 && order != 1 && speed > 0.0 && !join && !on_strike;
         let response;
         let gain: f32;
@@ -317,7 +379,7 @@ impl World {
             gain = 4.25;
             response = 0.28;
         } else if cruising {
-            (speed, response) = cruise(dist, speed, drive, self.cruise * g.cruise);
+            (speed, response) = passage(dist, drive, self.cruise * g.cruise);
             gain = 1.3;
         } else if order == 1 || order == 2 {
             response = 0.16;
@@ -347,9 +409,64 @@ impl World {
                 a.vz[i] *= scale;
             }
         }
-        travel(a, i, self.bounds);
+        let limit = if fighter && !cruising && dist < 3800. {
+            self.cruise.max(a.speed[i] * 1.16)
+        } else {
+            self.cruise
+        };
+        travel(a, i, self.bounds, limit);
         if target >= 0 && a.ready[i] <= self.tick {
             self.fire(i, target as usize);
+        }
+    }
+}
+
+// A half-second helm interval is safe only in open, peaceful water. Check
+// actual positions rather than assuming a fixed time to contact. The gap
+// exceeds every battery's reach plus both sides' maximum closing distance.
+// Orders, damage and an interleaved fleet all restore the tactical pass.
+#[no_mangle]
+pub extern "C" fn open_space(w: &World, n: usize) -> bool {
+    let a = &w.a;
+    let mut west = -f32::INFINITY;
+    let mut east = f32::INFINITY;
+    for i in 0..n {
+        if a.phase[i] != LIVE || a.order[i] != 0 || a.target[i] >= 0 || a.initialized[i] != 0 {
+            return false;
+        }
+        if a.side[i] == 0 {
+            west = west.max(a.x[i]);
+        } else {
+            east = east.min(a.x[i]);
+        }
+    }
+    east - west > 16000.
+}
+
+#[no_mangle]
+pub extern "C" fn sail(w: &mut World, n: usize, tick: i32, s0: u32, s1: u32, steer: bool) {
+    w.tick = tick;
+    w.stance = [s0, s1];
+    if steer {
+        for i in 0..n {
+            let cruising = w.crossing(i, false, true);
+            w.a.coast[i] = cruising as u8;
+            if !cruising {
+                w.fly(i, false);
+            }
+        }
+        return;
+    }
+    // Advance all positions at the usual 20 Hz even during a time lapse.
+    // Pilots on station and catapult launches stay on full-rate steering.
+    for i in 0..n {
+        if w.a.coast[i] == 0 {
+            w.fly(i, false);
+        } else {
+            let a = &mut w.a;
+            a.x[i] = (a.x[i] + a.vx[i] * (1. / HZ as f32)).clamp(-w.bounds[0], w.bounds[0]);
+            a.y[i] = (a.y[i] + a.vy[i] * (1. / HZ as f32)).clamp(-w.bounds[1], w.bounds[1]);
+            a.z[i] = (a.z[i] + a.vz[i] * (1. / HZ as f32)).clamp(-w.bounds[2], w.bounds[2]);
         }
     }
 }

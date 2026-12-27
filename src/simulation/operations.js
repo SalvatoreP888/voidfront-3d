@@ -95,9 +95,11 @@ export function routePlan(war, side, source, value) {
   const gap = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])
   const distance = via ? gap(origin, via) + gap(via, destination) : gap(origin, destination)
   let ships = 0,
-    departureTotal = 0
+    departureTotal = 0,
+    mustering = 0
   for (const g of groups) {
     ships += g.alive - g.disabled
+    if (g.waiting) mustering += g.alive - g.disabled
     departureTotal += (g.waiting ? g.arrival / g.waiting : war.tick) * (g.alive - g.disabled)
   }
   // Estimate time to the edge of the 11,100-unit arrival sphere. Battle damage and motion of the
@@ -106,7 +108,10 @@ export function routePlan(war, side, source, value) {
     groups.reduce((sum, g) => sum + (g.alive - g.disabled) / war.wings[g.index].cruise, 0) / ships
   const eta = Math.round(
     departureTotal / ships +
-      60 * ((Math.max(0, distance - 11100) * travel) / cruiseSpeed + (via ? 1.8 : 1.05)),
+      60 *
+        ((Math.max(0, distance - 11100) * travel) / cruiseSpeed +
+          (via ? 7 : 4) +
+          (9 * mustering) / ships),
   )
   return {
     side,

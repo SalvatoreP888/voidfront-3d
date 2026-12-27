@@ -331,6 +331,27 @@ body[data-page='campaign']:before {
   padding: 5px 34px;
   white-space: nowrap;
 }
+#phase.sailing::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  inset-inline: 34px;
+  height: 2px;
+  background: linear-gradient(90deg, var(--signal) var(--progress), #9cbbda50 var(--progress));
+  box-shadow: 0 1px 3px #000b;
+}
+@media (max-width: 719px) {
+  #phase.sailing {
+    max-width: 98vw;
+    width: max-content;
+    padding-inline: 3px;
+    font-size: clamp(9px, 2.7vw, 11px);
+    letter-spacing: 0;
+  }
+  #phase.sailing::after {
+    inset-inline: 2%;
+  }
+}
 #phase:empty,
 #app:has(#status:not(:empty)) #phase,
 #app:has(#selection:not(:empty)) #phase {

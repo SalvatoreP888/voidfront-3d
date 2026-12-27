@@ -71,8 +71,8 @@ try {
   await battleStarted()
   await snapshot('sol')
   await tap('contact')
-  await p.waitForFunction(() => document.querySelector('#time')?.textContent >= '00:51:00', {
-    timeout: 100000,
+  await p.waitForFunction(() => document.querySelector('[data-act=contact]')?.hidden, {
+    timeout: 210000,
   })
   await tap('pause')
   await p.waitForFunction(() => document.querySelector('#pace')?.textContent === 'Paused')

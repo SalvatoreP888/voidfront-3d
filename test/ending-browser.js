@@ -22,17 +22,21 @@ try {
   await click('scale-0')
   await click('launch')
   await battleStarted()
+  await click('contact')
+  await p.waitForFunction(() => document.querySelector('[data-act=contact]')?.hidden, {
+    timeout: 210000,
+  })
   await select('speed', 240)
-  // The small, seeded war is decided on points at the 03:00:00 ceasefire.
-  // Leave enough time for a click even on a slow software renderer.
-  await p.waitForFunction(() => document.querySelector('#time')?.textContent >= '02:52:30', {
-    timeout: 300000,
+  // Run the real seeded war. The final thrust now reaches the opposing
+  // gate after 23 mission hours. Leave time to switch to the closing orbit.
+  await p.waitForFunction(() => document.querySelector('#time')?.textContent >= '23:04:00', {
+    timeout: 3600000,
   })
   await p.keyboard.press('l')
   await p.waitForSelector('#film-clock')
   await p.waitForSelector('#outcome', { timeout: 90000 })
-  assert.match(await text('#outcome'), /Xenohive victory/)
-  assert.match(await text('.closing-label'), /03:00:00/)
+  assert.match(await text('#outcome'), /Terran Aegis victory/)
+  assert.match(await text('.closing-label'), /23:11:00/)
   assert.ok(await text('.epilogue aside'))
   await wait(2200)
   await capture('closing-shot')
@@ -42,14 +46,14 @@ try {
   assert.ok(await p.$eval('#dialog', (el) => el.scrollWidth <= el.clientWidth + 1))
   await p.keyboard.press('Escape')
   await p.waitForSelector('[data-act=again]')
-  assert.match(await text('#dialog'), /Centauri control at ceasefire/)
+  assert.match(await text('#dialog'), /All three Centauri strongholds held/)
   await click('timeline')
   await p.waitForSelector('#history-chart')
   assert.ok(await p.$eval('[data-seek=watch]', (el) => !el.disabled))
   for (const kind of ['Strike', 'Loss']) {
     await p.click(`[data-camera=${kind}]`)
     assert.match(await text('[data-seek=watch]'), new RegExp('Watch ' + kind.toLowerCase()))
-    assert.match(await text('.chart-actions p'), /Replay .* from 0/)
+    assert.match(await text('.chart-actions p'), /Replay .* from [0-2][0-9]:/)
     assert.ok(await p.$eval('#history-focus', (el) => +el.value >= 0))
   }
   await p.$eval('.scrub', (el) => {
@@ -66,9 +70,9 @@ try {
     el.dispatchEvent(new Event('input', { bubbles: true }))
   })
   await p.click('[data-seek=watch]')
-  await p.waitForSelector('#film-clock')
-  await p.waitForSelector('#outcome')
-  assert.match(await text('#outcome'), /Xenohive victory/)
+  await p.waitForSelector('#film-clock', { timeout: 180000 })
+  await p.waitForSelector('#outcome', { timeout: 180000 })
+  assert.match(await text('#outcome'), /Terran Aegis victory/)
   // Observe the actual first displayed frame. Waiting for another round trip
   // through the software renderer can miss the entire departure.
   await p.evaluate(() => {

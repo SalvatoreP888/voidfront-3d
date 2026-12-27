@@ -496,10 +496,7 @@ export class CameraRig {
         }
         // The section can stretch out in a turn. Keep its leader framed
         // as we move closer, even when the rest are still pulling around.
-        const safe =
-          (aimed && this.shot.kind === 'Dogfight' ? 0.095 : 0.28) *
-          this.radius *
-          Math.min(1, this.camera.aspect)
+        const safe = (aimed ? 0.095 : 0.28) * this.radius * Math.min(1, this.camera.aspect)
         const weight = Math.min(1 / total, safe / Math.max(1, Math.hypot(dx, dy, dz)))
         this.goal.x += dx * weight
         this.goal.y += dy * weight

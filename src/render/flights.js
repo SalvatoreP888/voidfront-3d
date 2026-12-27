@@ -1,4 +1,4 @@
-import { DEAD, LIVE, frontNames } from '../simulation/theater.js'
+import { DEAD, LIVE, DROP, WARP, frontNames } from '../simulation/theater.js'
 import { sectorAt } from '../simulation/fronts.js'
 import { WING_SIZE } from '../simulation/formation.js'
 
@@ -176,4 +176,35 @@ export function routeTo(w, id) {
     wing.gz + a.slotZ[id] - a.z[id],
   )
   return { name, distance, remaining, site: wing.site }
+}
+
+const fmt = new Intl.NumberFormat('en-US')
+// Report the observed hull's own position. A reinforcement entering the
+// lane cannot turn a ship already in Centauri back into a warp contact.
+export function underway(w, i, width) {
+  const { a } = w
+  if (i < 0 || i >= w.n) return null
+  const gate = w.nodes[a.side[i] * 2]
+  if (a.phase[i] === WARP) return { label: 'Warp → ' + gate.name }
+  if (a.phase[i] === DROP) return { label: gate.name + ' · Normal space' }
+  if (a.order[i] || a.hangar[i]) return null
+  const route = routeTo(w, i)
+  if (!route || route.remaining < 3800) return null
+  const wing = w.wings[a.group[i]]
+  const fromGate = w.contact < 0 && a.leave[i] && !wing.operation && !wing.pinned
+  const distance = fmt.format(Math.round(route.remaining / 10) * 10)
+  const origin = fromGate && width >= 720 ? gate.name + ' → ' : ''
+  const point = wing.via ? 'Waypoint' : route.name
+  const label = 'Normal space · ' + origin + point + ' · ' + distance + ' to go'
+  if (!fromGate) return { label }
+  const length = Math.hypot(
+    wing.gx + a.slotX[i] - gate.x,
+    wing.gy + a.slotY[i] - a.rallyY[i],
+    wing.gz + a.slotZ[i] - a.rallyZ[i],
+  )
+  return {
+    label,
+    side: a.side[i],
+    fraction: Math.max(0, 1 - route.remaining / Math.max(1, length)),
+  }
 }

@@ -116,19 +116,18 @@ try {
   await click('pause')
   await click('orders-0')
   await click('flag')
-  await click('jump')
+  await click('transfer')
   await click('destination-14')
-  // The jump charges for 120 ticks (60 mission seconds) from the order.
-  // A slow renderer can delay the initial pause past the old fixed cutoff.
-  const jumpStart = await text('#time')
+  // The flagship has to cross the chart at its normal drive speed.
+  const transferStart = await text('#time')
   await click('pause')
   await p.waitForFunction(
     (start) => {
       const seconds = (clock) => clock.split(':').reduce((total, n) => total * 60 + Number(n), 0)
-      return seconds(document.querySelector('#time').textContent) >= seconds(start) + 60
+      return seconds(document.querySelector('#time').textContent) >= seconds(start) + 740
     },
-    {},
-    jumpStart,
+    { timeout: 90000 },
+    transferStart,
   )
   await click('chronicle')
   assert.match(await text('dialog article'), /arrived at East 1/)

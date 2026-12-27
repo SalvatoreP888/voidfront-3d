@@ -1,4 +1,35 @@
-# Playing Voidfront 2 · 0.6.0
+# Playing Voidfront 2 · 0.6.1
+
+[Play the current build](https://salvatorep888.github.io/voidfront-3d/) · [Controls](README.md) · [Earlier playtest](https://github.com/SalvatoreP888/voidfront-3d/blob/16a1f0d57fdff70f209708f824a664063d6fbeca/PLAYTEST.md)
+
+### Follow one ship from its yard
+
+Launch a three-system war with 16,384 ships, Combined arms on both sides and seed 52814. Press **U** to stay with Sovereign, or again to follow Matriarch. The first ships arrive at 00:06:18 on the mission clock. They emerge in the plane of their own gate, move ahead under idle thrust, unfold their ranks and turn toward their orders. Watch the distance count down. **2** gives the full chart. **J** starts or stops a time lapse of that same journey.
+
+The previous build accelerated ships out of the ring, then sent them toward battle at up to about 4,000 units per simulation second. A long plume made them look like they had jumped again. The new gate exit speed is 42. Formations sail at about 210 to 215 with a hard transit limit of 220, including during a diversion to the opposite gate. A fighter can accelerate locally in a dogfight or leave a moving flight deck. The only interstellar destinations are West Gate for Sol and East Gate for Nidus. Conquest now has a **Sail** order for friendly strongholds.
+
+| Measured in the default war | 0.6.1 |
+| --- | ---: |
+| First fire, seconds from launch | 1,360.05 |
+| First fire at the target 30× rate | 22 min 40 s |
+| First fire on the mission clock | 11:20:01 |
+| Ships in Centauri shortly after contact | 23,300 |
+| Main sectors with exchanges | 9 of 9 |
+| Main sectors exchanging fire at once, peak | 7 |
+| Wings reassigned by fleet command, blue / orange | 159 / 156 |
+| Points at the 24-hour ceasefire, blue / orange | 16,407 / 16,546 |
+
+The result was close. At 2,048 ships on the same seed, Terran Aegis instead held all three strongholds at 23:11:00. Ordering Defensive before departure changed that outcome to a Xenohive win on points.
+
+### How the crossing was checked
+
+I watched both gate exits and the outward turn in Chromium. The first pass crowded ships together around the ring. I separated departure lanes and kept early-launch orders from compressing the queue. The system view now plots wing positions without long streaks. Captains wait for the main formation and incoming opposition before peeling away from a new sector.
+
+The test in [passage.test.js](test/passage.test.js) samples every ship's 3D coordinates at every 50 ms step from muster to first fire in a 512-ship war. It checks the gate plane and aperture, departure side, travel limit, carrier position at local launch and both reinforcement waves. Other tests send manual orders to far gates and captured depots, resume mid-flight, and check for priority targets, carrier launches, weapons fire and pressure changes after arrival.
+
+The measurements and timestamps below describe the previous release.
+
+## Previous release · 0.6.0
 
 [Play in the browser](https://salvatorep888.github.io/voidfront-3d/) · [Illustrated fleet guide](docs/playtest/armada-field-guide.pdf) · [Controls and build instructions](README.md) · [Previous playtest](https://github.com/SalvatoreP888/voidfront-3d/blob/7bfa40a69fc40528b857a4c48fddad13ef3cd098/PLAYTEST.md)
 

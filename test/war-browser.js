@@ -173,7 +173,9 @@ try {
   await select('objective', 2)
   await click('jumpNow')
   await click('pause')
-  await p.waitForFunction(() => document.querySelector('#phase')?.textContent.includes('transit'))
+  await p.waitForFunction(() =>
+    document.querySelector('#phase')?.textContent.includes('warping to gates'),
+  )
   await click('pause')
   await click('map')
   await ready('[data-act=transit-0]')
@@ -184,7 +186,7 @@ try {
   await capture('ride-jump')
   await click('contact')
   await p.waitForFunction(() => document.querySelector('[data-act=contact]')?.hidden, {
-    timeout: 90000,
+    timeout: 180000,
   })
   await click('pause')
   assert.ok((await number('#sys1')) > 14000)
@@ -336,11 +338,11 @@ try {
   await capture('mass-deploy')
   await click('contact')
   await p.waitForFunction(() => document.querySelector('[data-act=contact]')?.hidden, {
-    timeout: 240000,
+    timeout: 720000,
   })
   // Wait for the actual last arrival, even when a software GPU is slow.
-  // The first wave has already departed at contact on this seed.
-  await select('speed', 120)
+  // The two relief waves entered through the gates before the first salvo.
+  await select('speed', 240)
   await p.waitForFunction(
     () => {
       const count = (id) => Number(document.getElementById(id).textContent.replaceAll(',', ''))
@@ -355,7 +357,11 @@ try {
   await capture('mass-front')
   await click('pause')
   await p.waitForFunction(
-    () => Number(document.querySelector('#fleet1').textContent.replaceAll(',', '')) < 49000,
+    // There are over 60,000 per side after late wings and carrier launches.
+    // Let the flanking engagements develop before sampling their stations.
+    () =>
+      document.querySelector('#time').textContent >= '12:56:00' &&
+      Number(document.querySelector('#fleet1').textContent.replaceAll(',', '')) < 60500,
     { timeout: 240000 },
   )
   await capture('mass-fire')

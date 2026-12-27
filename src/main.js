@@ -21,6 +21,7 @@ import {
   frontNames,
   warDuration,
   waveInterval,
+  departureSequence,
 } from './simulation/theater.js'
 import {
   briefing,
@@ -195,7 +196,7 @@ function home() {
  <nav>${primary('campaign', 'Three-system war', 'battle')}
  ${save ? button('resume', 'Resume battle', 'play') : ''}
  ${button('stage', 'Skirmishes', 'focus')}${button('studio', 'Fleet studio', 'fleet')}${button('yard', 'Shipyard', 'yard')}${button('records', 'Battle records', 'log')}${button('settings', 'Settings', 'settings')}</nav></section>
- <footer class="homefoot">${tool('sound', audio.enabled ? 'Mute' : 'Enable audio', audio.enabled ? 'sound' : 'mute')}${tool('full', 'Fullscreen')}${button('help', 'Field guide', 'help', 'quiet')}${button('assets', 'Asset library', 'yard', 'quiet')}<span class="grow"></span><span class="ver">${stripe} V 0.6.0</span></footer>`
+ <footer class="homefoot">${tool('sound', audio.enabled ? 'Mute' : 'Enable audio', audio.enabled ? 'sound' : 'mute')}${tool('full', 'Fullscreen')}${button('help', 'Field guide', 'help', 'quiet')}${button('assets', 'Asset library', 'yard', 'quiet')}<span class="grow"></span><span class="ver">${stripe} V 0.6.1</span></footer>`
   const sparks = $('.embers')
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
     for (let i = 0; i < 27; i++) {
@@ -342,20 +343,20 @@ function settings() {
 function help() {
   modal(
     'Field guide',
-    `<h3>Three-system war</h3><p>Sol and Nidus assemble their fleets and enter Alpha Centauri from opposite gates. Nine sectors form a moving front. Wings cruise between them, slow down for battle and call for reinforcements. A stronger line pushes the enemy away from a relay. Watch for raids on the four high-orbit supply stations. Every wave must cross its own gate. After emergence, even flagship groups and reinforcements travel under normal power. A friendly depot boosts shield and energy recharge on that flank by 20%.</p>
+    `<h3>Three-system war</h3><p>Sol and Nidus assemble their fleets and enter Alpha Centauri from opposite gates. Nine sectors form a moving front. Sol can warp only to West Gate. Nidus can warp only to East Gate. From each ring, all wings fly to their sectors under normal power. First fire typically takes about 23 real minutes at 30×. A stronger line pushes the enemy away from a relay. Watch for raids on the four high-orbit supply stations. Every wave must cross its own gate. After emergence, even flagship groups and reinforcements travel under normal power. A friendly depot boosts shield and energy recharge on that flank by 20%.</p>
  <h3>Fleet mix</h3><p>Choose each side on the briefing. Fighter swarm sends the most pilots into the first exchange. Choose Carrier groups to launch more flights on the approach. Battle line brings more cruisers and battleships for sustained broadsides. Combined arms is the default. Equal numbers can have very different firepower. Edit rosters lets you set individual counts. Changing the stock mix leaves your custom designs aboard.</p>
  <h3>Taking territory</h3><p>Hold your gate to capture Concord and hold Concord to take the far gate. Hold both gates and Concord together for five mission minutes (10 seconds at 30×), eliminate the enemy, or lead on points at ${time(warDuration * 60)} on the war clock. Every 30 mission seconds, Concord earns three points and each gate, relay and supply station earns one.</p>
  <h3>Ship cameras</h3><p>Press 4 to browse both fleets and ride with a living ship of any class. Press U to cycle through flagships. A flagship on station boosts its side’s line pressure in that sector by 12%. The radar marks this bonus with a flag next to the pressure percentage. Multiple flagships give the same bonus. Press I to follow a fighter flight. Press it again to switch sides. Each flight forms up around its leader and takes turns making attack runs. If the leader falls, a wingman takes over. Press V for the Director.</p>
  <h3>Follow the fighting</h3><p>Press N for the next active battle, or click a contact on the radar. Press 2 to see the whole battlefield and select a sector. C follows a ship in that fight. Blue and orange counts show ships on station. The pressure percentages on the radar account for remaining hull, shields, distance from the line and doctrine. The line takes time to respond. Arrows on the war map show which side is advancing. M opens the full map. T cycles adaptive, sparse and disabled weapon trails in wars. R hides the radar.</p>
- <h3>Cinema</h3><p>Press L or select Watch in cinema on the war briefing. The Director follows the invasion from Earth orbit through the jump, then chooses a firing ship and its opponent at each cut. Move the pointer or tap for playback controls. Dynamic speed slows down for close passes and speeds up in transit. Steady speed holds 30×. Space pauses, and Escape or L returns to your current battle speed. Reduced camera effects disable speed changes and bank. Once fighting starts, choose a sector to keep the Director there, press N for the next battle or V to include every front. X changes the angle during the crossing and in battle. Press K for a clean PNG, including when paused.</p>
+ <h3>Cinema</h3><p>Press L or select Watch in cinema on the war briefing. The Director follows the invasion from Earth orbit through the jump, then chooses a firing ship and its opponent at each cut. Move the pointer or tap for playback controls. Dynamic speed eases into close passes. The approach in Alpha Centauri stays at or below 30×. Steady speed holds 30×. Space pauses, and Escape or L returns to your current battle speed. Reduced camera effects disable speed changes and bank. Once fighting starts, choose a sector to keep the Director there, press N for the next battle or V to include every front. X changes the angle during the crossing and in battle. Press K for a clean PNG, including when paused.</p>
  <h3>Record a clip</h3><p>In cinema on a supported browser, press Shift + R to play and start a recording. Press it again to save. Clips include the game sound if enabled when you start. The picture is clean of controls and labels. Pausing, leaving cinema or reaching 60 seconds also saves the clip. Use the save icon in cinema to download the last clip again. Recording runs at your device’s speed.</p>
  <h3>Command map · B</h3><p>Drag from one station to another or choose an origin and target from the lists. Commit whole wings along a direct route or send them above or below the front. The map estimates arrival on the mission clock. Join front returns control to the fleet on arrival. Hold station keeps the wings there until released. Send &amp; follow rides with the lead ship.</p>
  <h3>Battle timeline · Y</h3><p>Choose an event or drag the time slider to review the front and surviving fleets. Tap a sector or use the list to focus the replay there. Watch from here replays the original orders through the Director. Events with a play icon let you watch a torpedo run or a flagship’s last stand from the lead-up to the hit. You can also select a lost flagship in the Fleet register. Take command rewinds to a paused fleet view and discards later orders. Save first to keep a separate copy.</p>
  <h3>Choose your view</h3><p>Use 1, 2, 3 for Sol, Alpha Centauri and Nidus. While ships are in transit, choose Ride jump to travel with one. Select a stronghold to center the camera there. Drag to orbit, right-drag or Shift-drag to pan, and scroll or pinch to zoom. After dragging, use WASD to move and Q or E to change altitude. Double-click a ship to follow it, or press C for a chase view. Press C again to look over the deck, or use Z to go straight there. Press G for labels. In Fleet view, select a planet or press O to enter orbit. Press F to return. Director follows the opening jump, then switches between combat and wide views.</p>
  <h3>Skirmishes</h3><p>Watch two autonomous fleets fight, or command either side. Use Fleet studio for custom lineups and Shipyard to fit components around the bridge. In the 3D editor, drag to orbit and click to fit a part. Fit hull uses that model in flight. Export GLB saves an editable 3D file.</p>
- <h3>Control time and view</h3><p>Space pauses. 30× targets 30 mission seconds per real second. Press P for measured frame rate, actual mission speed and ships in view. Press F for fleet view, V for Director, L for cinema, H for a clean view with no overlays, or press J to advance to first fire in a war. On touch screens use the zoom buttons or pinch.</p>
+ <h3>Control time and view</h3><p>Space pauses. 30× targets 30 mission seconds per real second. Press P for measured frame rate, actual mission speed and ships in view. Press F for fleet view, V for Director, L for cinema, H for a clean view with no overlays, or press J for a time lapse of the crossing. Every ship still flies the whole route. Press J again to cancel, or wait for the first shot to resume normal playback. On touch screens use the zoom buttons or pinch.</p>
  <h3>Command</h3><p>Click a ship to inspect it. Select a fighter and choose Flight or press Shift + I to command its flight. Wing selects the whole formation. Shift-click to select more on that side. Choose Move, adjust the altitude slider and click a destination in space. The vertical line previews the climb or descent. Target lets you focus fire on an enemy. Right-click also sends an order. Auto releases your orders. Reinforce sends the whole wing to defend a site. Choose Automatic there to return it to the moving front. Fleet orders let you direct about a third of your wings to a priority objective, change doctrine and deploy reserves.</p>
- <h3>Skirmish victory</h3><p>Eliminate the opposing side, kill its marked flagship in Flagship hunt, or hold strongholds in Conquest. Each fully held site earns one point per simulation second. Select ships and use Jump to defend distant strongholds. Battles end after 90 mission minutes. Ties use surviving hull and shields in open space, or points in Conquest.</p>
+ <h3>Skirmish victory</h3><p>Eliminate the opposing side, kill its marked flagship in Flagship hunt, or hold strongholds in Conquest. Each fully held site earns one point per simulation second. Select ships and use Sail to defend a friendly stronghold under normal power. Battles end after 90 mission minutes. Ties use surviving hull and shields in open space, or points in Conquest.</p>
  <h3>Save & replay</h3><p>Use the battle menu to save a snapshot in this browser. Completed matches record their starting fleets, seed and orders. Replay repeats your commands. Issue a different order to take over.</p>
  <h3>Asset credits</h3><p>Kenney · Space Kit and Sci-Fi Sounds. Charlie · Explosion Alpha. StumpyStrust · Space Skyboxes. All CC0. Planet maps by <a href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noopener">Solar System Scope</a> under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, combined and relit in game. See Asset library for sources.</p>`,
   )
@@ -475,7 +476,7 @@ async function resume() {
     if (!data) return toast('No saved battle')
     const migrated = data.state.war && data.state.flightVersion !== flightVersion
     await enter(data.state.war ? War.restore(data.state) : Battle.restore(data.state), data)
-    if (migrated) toast('Earlier save restored · Fleets moved to the expanded chart')
+    if (migrated) toast('Earlier save restored · Normal-space sailing enabled')
   } catch {
     toast('Unable to load that save')
   }
@@ -502,7 +503,7 @@ function hud() {
  ${tool('pause', paused ? 'Play' : 'Pause', paused ? 'play' : 'pause', 'accent')}
  <select data-key="speed" aria-label="Playback speed">${speeds.map((n) => `<option value="${n}" ${speed === n ? 'selected' : ''}>${n}×</option>`).join('')}</select>
  ${button('director', '<span>Director</span>', 'cinema', view.mode === 'Director' ? 'active' : '', 'aria-label="Director"')}${button('fleet', '<span>Fleet view</span>', 'fleet', view.mode === 'Fleet' ? 'active' : '', 'aria-label="Fleet view"')}
- ${tool('chase', 'Chase camera', 'chase', view.mode === 'Chase' ? 'active' : '')}${b.war ? tool('contact', 'Advance to contact', 'next') : ''}${button('orders-0', '<span>Orders</span>', 'battle', '', 'aria-label="Orders"')}${tool('chronicle', b.war ? 'Battle timeline (Y)' : 'Battle chronicle', 'log')}</div>`
+ ${tool('chase', 'Chase camera', 'chase', view.mode === 'Chase' ? 'active' : '')}${b.war ? tool('contact', 'Time lapse to first fire (J)', 'next') : ''}${button('orders-0', '<span>Orders</span>', 'battle', '', 'aria-label="Orders"')}${tool('chronicle', b.war ? 'Battle timeline (Y)' : 'Battle chronicle', 'log')}</div>`
   selection()
   refresh()
 }
@@ -540,7 +541,7 @@ function selection() {
   el.style.setProperty('--side', teams[s.side])
   el.innerHTML = `<div class="row"><strong>${view.selected.length > 1 ? fmt(view.selected.length) + ' selected' : esc(s.name)}</strong><small>${view.selected.length > 1 ? 'Lead · ' + esc(s.name) : classes[s.bp.kind]}</small><span class="grow"></span>${tool('clearSelect', 'Deselect', 'close')}</div>
  <small id="state"></small>${b.war ? '<small id="fire-solution" hidden></small>' : ''}${order === 'move' ? coordinateOrder(s) : ''}<div class="row mini">
- ${button('follow', 'Follow')}${flight}${b.war ? button('wing', 'Wing') + button('redirect', 'Reinforce') : ''}${button('systems', 'Systems')}${button('move', 'Move', '', order === 'move' ? 'active' : '')}${button('attack', 'Target', '', order === 'attack' ? 'active' : '')}${b.wide ? button('jump', 'Jump') : ''}${button('hold', 'Hold')}${button('auto', 'Auto')}</div>`
+ ${button('follow', 'Follow')}${flight}${b.war ? button('wing', 'Wing') + button('redirect', 'Reinforce') : ''}${button('systems', 'Systems')}${button('move', 'Move', '', order === 'move' ? 'active' : '')}${button('attack', 'Target', '', order === 'attack' ? 'active' : '')}${b.wide ? button('transfer', 'Sail') : ''}${button('hold', 'Hold')}${button('auto', 'Auto')}</div>`
 }
 function refresh() {
   if (hidden || !$('#time')) return
@@ -568,11 +569,13 @@ function refresh() {
   $('#time').textContent = time(b.tick)
   $('#pace').textContent = paused
     ? 'Paused'
-    : playback
-      ? 'Replay'
-      : b.war
-        ? 'War clock'
-        : modes[b.config.mode]
+    : skipping
+      ? 'Time lapse'
+      : playback
+        ? 'Replay'
+        : b.war
+          ? 'War clock'
+          : modes[b.config.mode]
   for (const mode of [...camNames, 'Chase'])
     document
       .querySelector('[data-act="' + mode.toLowerCase() + '"]')
@@ -627,11 +630,11 @@ function refresh() {
             ? 'Drag to orbit · Select a ship to command'
             : ''
 }
-function jump() {
+function transfer() {
   const group = selected(),
     leader = group[0]
   if (!leader) return
-  const available = group.filter((s) => b.canJump(s))
+  const available = group.filter((s) => b.canTransfer(s))
   const destinations = b.nodes
     .map((n, i) =>
       n.control === (leader.side ? 1 : -1)
@@ -640,8 +643,8 @@ function jump() {
     )
     .join('')
   modal(
-    'Jump to stronghold',
-    `<p>${available.length} of ${group.length} ships ready. A jump costs 35 energy and takes two simulation seconds. Losing the destination, reactor or drives interrupts it. Cooldown is 15 seconds.</p>
+    'Sail to stronghold',
+    `<p>${available.length} of ${group.length} ships ready. Ships fly under normal power and can fight along the way. Losing the stronghold, reactor or drives interrupts the order.</p>
  <div class="readout">${destinations || 'No strongholds under control'}</div>`,
   )
 }
@@ -653,7 +656,7 @@ function orders() {
  ${choose('Doctrine', 'live', doctrines, b.stance[team])}<p>${['Keep a firing line and flank with light craft.', 'Close the gap. Withdraw only at critical damage.', 'Engage at longer range and disengage earlier.'][b.stance[team]]}</p>
  ${
    b.war
-     ? `${choose('Priority objective · one third of wings', 'objective', ['Automatic', ...b.nodes.map((n) => n.name)], b.objective[team] + 1)}${button('plan-' + team, 'Dispatch wings', 'route')}${button('jumpNow', 'Order early jump', 'next', '', b.traffic[team][team * 2] ? '' : 'disabled')}
+     ? `${choose('Priority objective · one third of wings', 'objective', ['Automatic', ...b.nodes.map((n) => n.name)], b.objective[team] + 1)}${button('plan-' + team, 'Dispatch wings', 'route')}${button('jumpNow', 'Launch to gate', 'next', '', b.traffic[team][team * 2] ? '' : 'disabled')}
  <div class="fronts">${b.nodes
    .slice(0, 3)
    .map(
@@ -1104,7 +1107,8 @@ function action(act) {
       savePhoto()
       break
     case 'cut':
-      if (!b.war || (b.contact < 0 && b.tick < b.a.enter[b.flag[0]] + 593)) return
+      if (!b.war || (b.contact < 0 && b.tick < b.a.enter[b.flag[0]] + 60 * departureSequence))
+        return
       view.cut(b)
       showCinemaControls()
       refresh()
@@ -1112,7 +1116,7 @@ function action(act) {
     case 'cycle':
     case 'nextFront':
       if (!b.war) return
-      if (b.contact < 0 && b.tick >= b.a.enter[b.flag[0]] + 593) {
+      if (b.contact < 0 && b.tick >= b.a.enter[b.flag[0]] + 60 * departureSequence) {
         view.cut(b)
         refresh()
         break
@@ -1181,6 +1185,12 @@ function action(act) {
     case 'contact':
       if (!b.war || b.contact >= 0) return
       skipping = !skipping
+      if (skipping) {
+        view.manual(1)
+        view.snap = true
+        view.selected = []
+        order = ''
+      } else if (view.film) view.director()
       paused = false
       carry = 0
       hud()
@@ -1389,13 +1399,13 @@ function action(act) {
     case 'systems':
       inspect()
       break
-    case 'jump':
-      jump()
+    case 'transfer':
+      transfer()
       break
     case 'destination':
-      issue({ kind: 'jump', ids: selectedIds(), value: i })
+      issue({ kind: 'transfer', ids: selectedIds(), value: i })
       dialog.close()
-      toast('Jump charging')
+      toast('Underway to ' + b.nodes[i].name)
       break
     case 'auto':
       issue({ kind: 'auto', ids: selectedIds() })
@@ -1830,7 +1840,7 @@ function scheduleBatch() {
   posted = true
   batches.port2.postMessage(null)
 }
-// Fast-forward independently of the GPU. Long jumps yield between short
+// Fast-forward independently of the GPU. Long crossings yield between short
 // blocks so J, pause and the menu remain interruptible. Run every order and
 // every physics tick up to and including the first actual shot.
 function advanceToContact() {
@@ -1988,8 +1998,8 @@ function frame(now) {
         view.snap = true
       }
     }
-    const jumpInterval = view.software ? 700 : 185
-    if (!view.ending && (!skipping || now - lastPaint >= jumpInterval)) {
+    const chartInterval = view.software ? 520 : 100
+    if (!view.ending && (!skipping || now - lastPaint >= chartInterval)) {
       view.draw(b, dt, visualLead(delta), paused)
       if (!hidden) labels(b, view)
       else if (view.film) stamp(view, b)

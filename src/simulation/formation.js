@@ -194,30 +194,84 @@ export function formRanks(war, start, end) {
   }
 }
 
-// Each formation sails through one channel of its own jump aperture. Delays
-// separate successive wings sharing a channel. The same offsets at muster,
-// emergence and during cruise prevent a squeeze down to one point.
+// A ring can admit an entire wing, but not every wing through the same
+// piece of the aperture. Use concentric hexagons of lanes. At stress-test
+// scales the next rank waits for the preceding one to sail clear.
+const lanes = [[0, 0]]
+for (let r = 1; r <= 5; r++) {
+  for (let k = 0; k < r; k++) {
+    for (let j = 0; j < 6; j++) {
+      const angle = (j * Math.PI) / 3
+      const next = angle + Math.PI / 3
+      lanes.push([
+        (r - k) * Math.cos(angle) + k * Math.cos(next),
+        (r - k) * Math.sin(angle) + k * Math.sin(next),
+      ])
+    }
+  }
+}
+
+// Fold each fore/aft rank onto an open strip of the gate. Allocate the
+// biggest ships first and treat a fighter section as a single berth.
+function aperture(a, start, end, sign) {
+  const berths = []
+  for (let i = start; i < end; i++) {
+    if (a.file[i]) continue
+    berths.push({ i, y: a.slotY[i], r: a.flight[i] ? 67 : a.r[i] * 1.15 + 42 })
+  }
+  berths.sort((a, b) => b.r - a.r)
+  for (let j = 0; j < berths.length; j++) {
+    const seat = berths[j]
+    const i = seat.i
+    const fold = a.slotX[i] * sign * 0.69
+    for (let k = 0; ; k++) {
+      const shift = Math.ceil(k / 2) * (k % 2 ? 72 : -72)
+      seat.z = a.slotZ[i] + fold + shift
+      let clear = true
+      for (let h = 0; h < j; h++) {
+        const other = berths[h]
+        if ((other.y - seat.y) ** 2 + (other.z - seat.z) ** 2 < (seat.r + other.r) ** 2) {
+          clear = false
+          break
+        }
+      }
+      if (clear) {
+        a.rallyX[i] = fold + shift
+        break
+      }
+    }
+  }
+  for (let i = start; i < end; i++) {
+    if (!a.file[i]) continue
+    const lead = a.flight[i] - 1
+    a.rallyX[i] = a.rallyX[lead] + sign * (a.slotX[i] - a.slotX[lead]) * 0.69
+  }
+}
+
 export function muster(war, start, end, wing, count, yard, initial) {
   const { a, tick } = war
   const side = a.side[start]
   const sign = 1 - 2 * side
-  const channels = Math.min(64, Math.ceil(count ** 0.66))
+  const channels = Math.min(lanes.length, count)
   const lane = wing % channels
   const layer = Math.floor(wing / channels)
-  const angle = lane * 2.39996323 + layer * 0.82
-  const offset = Math.sqrt(lane) * 1270
-  const y = Math.cos(angle) * offset * 1.23
-  const z = Math.sin(angle) * offset * 0.77
+  const [u, v] = lanes[lane]
+  const small = wingSize(war.strength[side]) < 40
+  const y = u * (small ? 2170 : 2850)
+  const z = v * (small ? 1880 : 2490)
+  const angle = Math.atan2(v, u)
   const at = initial && !wing
   const heading = war.config.fleets[side].formation - 1
   const along = heading * Math.abs(y) * 0.096 + (at ? 0 : Math.sin(angle) * 263)
-  const delay = wing * Math.min(0.064, 14 / count)
+  const delay = wing * Math.min(0.4, Math.max(14 / channels, 35 / count))
+  aperture(a, start, end, sign)
   const leave = tick + Math.round(60 * ((initial ? 8.4 : 6.6) + delay))
   const enter = leave + 252
   for (let i = start; i < end; i++) {
-    a.rallyX[i] = a.slotX[i] + sign * along
     a.rallyY[i] = a.slotY[i] + y
-    a.rallyZ[i] = a.slotZ[i] + z
+    // Project fore/aft ranks onto separate lanes of the aperture. Every
+    // bow leaves warp on the same plane, including the rear command rank.
+    a.rallyZ[i] = a.slotZ[i] + z + a.rallyX[i]
     war.gateRadius[side] = Math.max(
       war.gateRadius[side],
       Math.ceil((Math.hypot(a.rallyY[i], a.rallyZ[i]) + a.r[i] + 420) / 0.55),

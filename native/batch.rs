@@ -39,7 +39,7 @@ impl World {
         for i in start..end {
             if self.a.phase[i] == LIVE {
                 let check = i % 6 == scan && self.tick - self.a.enter[i] >= 63;
-                if !self.crossing(i, check) {
+                if !self.crossing(i, check, false) {
                     self.fly(i, check);
                 }
             }

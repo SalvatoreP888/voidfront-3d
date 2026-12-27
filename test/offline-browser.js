@@ -47,12 +47,22 @@ try {
   // Stay in the Director close-up through hull breaches. A missing ship-local
   // axis in the damage wake used to halt rendering at the first close pass.
   await click('contact')
+  await p.waitForFunction(() => document.querySelector('[data-act=contact]').hidden, {
+    timeout: 210000,
+  })
+  const strengthAtContact = await p.evaluate(() =>
+    ['fleet0', 'fleet1'].reduce(
+      (total, id) => total + Number(document.getElementById(id).textContent.replaceAll(',', '')),
+      0,
+    ),
+  )
   await p.waitForFunction(
-    () => {
+    (peak) => {
       const count = (id) => Number(document.getElementById(id).textContent.replaceAll(',', ''))
-      return count('fleet0') + count('fleet1') < 15400
+      return count('fleet0') + count('fleet1') < peak - 350
     },
-    { timeout: 120000 },
+    { timeout: 240000 },
+    strengthAtContact,
   )
   await click('pause')
   await p.screenshot({ path: 'evidence/offline-combat.jpg', quality: 94 })

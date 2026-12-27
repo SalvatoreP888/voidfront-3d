@@ -5,9 +5,9 @@ export const systemNames = ['Sol', 'Alpha Centauri', 'Nidus Expanse']
 export const phases = [
   'Muster',
   'Spooling drives',
-  'In transit',
-  'Emerging',
-  'On station',
+  'Warp to gate',
+  'Clearing gate',
+  'Underway',
   'Destroyed',
 ]
 export const MUSTER = 0,
@@ -19,9 +19,13 @@ export const MUSTER = 0,
 // The theater uses x along the jump route, y along the front, z for altitude.
 // Only the leg from the home system to its own Centauri gate uses warp.
 // Normal drive speeds are in world units per simulation second.
-export const cruiseSpeed = 3960
-export const warDuration = 360
-export const waveInterval = 85
+// One sustained formation speed in Centauri, even for a cross-system
+// diversion. A ship can only cross the gate plane under warp from home.
+export const cruiseSpeed = 220
+// Opening shots cover the full gate exit and turn onto each course.
+export const departureSequence = 35
+export const warDuration = 2880
+export const waveInterval = 480
 export const warBounds = [360000, 272000, 32768]
 export const gateX = 288000
 export const homeGate = 68000

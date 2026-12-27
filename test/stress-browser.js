@@ -8,6 +8,7 @@ import {
   click,
   text,
   wait,
+  select,
   capture,
   battleStarted,
   assert,
@@ -18,7 +19,7 @@ const number = async (sel) => Number((await text(sel)).replaceAll(',', ''))
 const open = () => 'http://127.0.0.1:' + server.address().port + '/'
 try {
   await mkdir('evidence', { recursive: true })
-  p.setDefaultTimeout(420000)
+  p.setDefaultTimeout(1800000)
   await p.setViewport({ width: 1728, height: 972 })
   await p.goto(open())
   await p.setOfflineMode(true)
@@ -32,15 +33,21 @@ try {
   await click('contact')
   await p.waitForFunction(() => document.querySelector('[data-act=contact]')?.hidden)
   console.log('First fire', await text('#time'), '·', await number('#sys1'), 'in Centauri')
+  const entered = await number('#sys1')
+  assert.ok(entered >= 250000)
+  await select('speed', 240)
   await p.waitForFunction(() => {
-    if (document.querySelector('#time').textContent < '00:54:30') return false
+    if (document.querySelector('#time').textContent < '12:56:00') return false
     document.querySelector('[data-act=pause]').click()
     return true
   })
   await p.waitForFunction(() => document.querySelector('#pace').textContent === 'Paused')
   const clock = await text('#time')
   const deployed = await number('#sys1')
-  assert.ok(deployed >= 250000, 'Too few ships at the front at ' + clock + ' (' + deployed + ')')
+  assert.ok(
+    deployed > 160000 && deployed < entered,
+    'Expected real battle losses at ' + clock + ' (' + deployed + ')',
+  )
   assert.equal(deployed, (await number('#fleet0')) + (await number('#fleet1')))
   await capture('stress-broadside')
   await click('fleet')
@@ -62,7 +69,7 @@ try {
         ),
       ).length,
   )
-  assert.ok(simultaneous >= 9, 'Expected both sides on nine different sectors')
+  assert.ok(simultaneous >= 5, 'Expected several concurrent battles before the outer wings arrive')
   await capture('stress-map')
   await click('sector-1')
   await p.waitForSelector('#scope')

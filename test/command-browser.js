@@ -82,17 +82,24 @@ try {
   await p.setViewport({ width: 1366, height: 768 })
   await click('contact')
   await p.waitForFunction(() => document.querySelector('[data-act=contact]')?.hidden, {
-    timeout: 70000,
+    timeout: 180000,
   })
-  await p.waitForFunction(() => document.querySelector('#time')?.textContent > '00:53:10', {
-    timeout: 100000,
-  })
+  await p.waitForSelector('#scope')
+  await p.waitForFunction(
+    () => document.querySelector('#scope strong')?.textContent === 'Concord',
+    { timeout: 90000 },
+  )
   await p.keyboard.press('Space')
   await p.setViewport({ width: 1280, height: 720 })
   await p.keyboard.press('b')
   await ready('#arrival')
-  const origin = await p.$eval('#departure', (el) => el.value)
-  await p.select('#arrival', origin === '1' ? '6' : '1')
+  const origin = await p.$eval(
+    '#departure',
+    (el) => [...el.options].find((o) => o.value !== '1' && !o.disabled)?.value,
+  )
+  assert.ok(origin)
+  await p.select('#departure', origin)
+  await p.select('#arrival', '1')
   assert.match(await text('#destination-note'), /Line pressure · Blue \d+% \/ Orange \d+%/)
   const visible = await p.$eval(
     '#dialog',

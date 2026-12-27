@@ -3,6 +3,7 @@ import {
   LIVE,
   WARP,
   homeGate,
+  departureSequence,
   gateX,
   frontNames,
   systemNames,
@@ -398,7 +399,7 @@ function escort(c, b, t, flight) {
   return c.shot
 }
 
-// The normal-space leg spans over a minute. Move between divisions
+// The normal-space leg lasts many minutes. Move between divisions
 // on different headings, with occasional wide shots to show real progress.
 // These are views of the continuous simulation. A cut never moves a ship.
 const passage = [
@@ -437,7 +438,7 @@ function launchShot(c, b, t) {
     if (b.tick - a.origin[i] > 23) break
     const parent = a.hangar[i] - 1
     if (parent < 0 || a.file[i] !== 0 || a.rallyZ[i] <= 0 || a.phase[i] !== LIVE) continue
-    if (Math.hypot(a.vx[i], a.vy[i]) < 1800) continue
+    if (a.system[parent] !== 1 || a.phase[parent] !== LIVE) continue
     const shot = cue(c, b, 'launch-' + i, 'Launch', (b.tick - a.enter[i]) / (60 * 4.76))
     shot.hero = i
     shot.deck = parent
@@ -450,16 +451,21 @@ function launchShot(c, b, t) {
   }
 }
 function crossing(c, b, t) {
-  const span = 5.55
+  const span = 10.8
   const index = Math.floor(t / span)
   const take = index + (c.passageOffset || 0)
+  // Carriers launch when their actual hull nears a post. Photograph a
+  // fresh launch when it happens, regardless of the route or fleet size.
   if (
     !c.reduced &&
     !c.passageOffset &&
-    (c.shot?.kind === 'Launch' || (t > span * 10 && t < span * 10 + 3))
+    (c.shot?.kind === 'Launch' || b.tick - (c.lastLaunch ?? -Infinity) > 60 * 50)
   ) {
-    const launch = launchShot(c, b, t + b.a.enter[b.flag[0]] / 60 + 9.88)
-    if (launch) return launch
+    const launch = launchShot(c, b, t + b.a.enter[b.flag[0]] / 60 + departureSequence)
+    if (launch) {
+      c.lastLaunch = b.tick
+      return launch
+    }
   }
   const [kind, side, role] = passage[take % passage.length]
   const id = 'sail-' + take
@@ -549,11 +555,17 @@ function sequence(c, b, t) {
     if (t < second) return cue(c, b, 'nidus', 'Counterpart', (t - first) / (second - first), 0, 1)
     if (t < departure) return cue(c, b, 'gate', 'Gate', (t - second) / (departure - second))
     if (t < arrival) return cue(c, b, 'jump', 'Slipstream', (t - departure) / (arrival - departure))
-    if (t < arrival + 2.68) return cue(c, b, 'drop', 'Arrival', (t - arrival) / 2.68)
-    if (t < arrival + 6.08) return cue(c, b, 'routes', 'Front', (t - arrival - 2.68) / 3.4)
-    if (t < arrival + 9.88 && active(b, b.flag[0]))
-      return cue(c, b, 'approach', 'Approach', (t - arrival - 6.08) / 3.8)
-    return crossing(c, b, t - arrival - 9.88)
+    const since = t - arrival
+    // Keep both exits in view long enough for even the slow command rank
+    // to clear the aperture. An early launch can stagger the two fleets.
+    if (since < 11) return cue(c, b, 'west-exit', 'Arrival', since / 11)
+    if (since < 21 && b.a.system[b.flag[1]] === 1)
+      return cue(c, b, 'east-exit', 'Arrival', (since - 11) / 10, 0, 1)
+    if (since < 29 && active(b, b.flag[0]))
+      return cue(c, b, 'approach', 'Approach', (since - 21) / 8)
+    if (since < departureSequence)
+      return cue(c, b, 'routes', 'Front', (since - 29) / (departureSequence - 29))
+    return crossing(c, b, since - departureSequence)
   }
   const age = Math.max(0, t - b.contact / 60 + c.cutOffset + 1e-7)
   const allowFlight = c.film && c.pinnedFront < 0 && c.cutOffset === 0 && !c.reduced
@@ -596,7 +608,7 @@ function vista(c, b, u) {
   const open = b.contact < 0
   // Once the wings fan out, move closer between the columns. Leave the
   // gates behind the camera while keeping both approaching lines in view.
-  const crossing = open && b.tick > 35 * 60
+  const crossing = open && b.tick > 590 * 60
   const distance = (crossing ? 1.49 - 0.24 * u : open ? 2.28 - u * 0.45 : 1.9 + u * 0.39) * gateX
   c.radius =
     Math.max(distance, (gateX * (crossing ? 1.83 : open ? 2.43 : 2.27)) / c.camera.aspect) *
@@ -770,13 +782,13 @@ export function directWar(c, b, t) {
       c.tempo = 1.36
       break
     case 'Arrival':
-      c.azimuth = 1.04 - 1.27 * u
-      c.altitude = 0.13 + 0.31 * u
-      c.radius = size * (4.23 + 9.6 * u)
-      lens(c, 59 - 16 * u, -0.2 + 0.13 * u, -0.09, 0.065 - 0.06 * u)
-      c.caption = 'Alpha Centauri'
-      c.descriptor = 'West Gate'
-      c.tempo = 0.58 + 0.58 * u
+      c.azimuth = sign * (1.1 - 1.53 * u)
+      c.altitude = 0.16 + 0.26 * u
+      c.radius = size * (5.7 + 4.6 * u)
+      lens(c, 52 - 9 * u, sign * (-0.13 + 0.12 * u), -0.07, sign * (0.047 - 0.06 * u))
+      c.caption = frontNames[a.side[hero] * 2]
+      c.descriptor = 'Alpha Centauri · Normal space'
+      c.tempo = 0.83 + 0.17 * u
       break
     case 'Formation':
     case 'Dogfight': {
@@ -856,6 +868,8 @@ export function directWar(c, b, t) {
       c.radius = size * (7.6 - 3.85 * Math.sin(u * Math.PI))
       lens(c, 42 + 13 * u, -0.21, 0.02, 0.085 * Math.sin(u * Math.PI))
       c.tempo = 0.91
+      c.caption = b.name(hero)
+      c.descriptor = 'Underway to ' + frontNames[b.wings[a.group[hero]].site]
       break
     case 'Raid':
       c.radius = aspect * mix(2490, 630, u)
@@ -989,5 +1003,6 @@ export function directWar(c, b, t) {
     } else c.radius += Math.max(0, deadAge - 1) ** 2 * 162 * aspect
     c.tempo = mix(0.48, 1.26, smooth(limit((deadAge - 0.74) / 0.99)))
   }
+  if (b.contact < 0 && c.system === 1) c.tempo = Math.min(1, c.tempo)
   if (c.reduced) c.tempo = 1
 }

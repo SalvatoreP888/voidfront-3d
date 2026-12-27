@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { contact, waitFor } from './voyage.js'
 import { War } from '../src/simulation/war.js'
 import {
   campaign,
@@ -52,7 +53,8 @@ test('every starting ship gathers, jumps, drops and fights in 3D without cross-s
   const startZ = w.a.z[0]
   assert.ok(a.x[flags[0]] < 0 && a.x[flags[1]] > 0)
   const mask = new Uint8Array(w.n)
-  for (let j = 0; j < 19 * 20; j++) {
+  const cleared = Math.max(...w.arriving.map((g) => g.until)) / 60 + 1
+  for (let j = 0; j < cleared * 20; j++) {
     for (const [index, id] of flags.entries()) phases[index].add(a.phase[id])
     for (let i = 0; i < mask.length; i++) {
       mask[i] |= 1 << a.phase[i]
@@ -67,12 +69,16 @@ test('every starting ship gathers, jumps, drops and fights in 3D without cross-s
   assert.notEqual(a.z[0], startZ)
   assert.ok(w.traffic.every((t) => t[1] >= 1024))
   assert.deepEqual(w.damage, [0, 0])
-  run(w, waveInterval + 1 - 19)
+  run(w, waveInterval + 1 - w.tick / 60)
   for (let side = 0; side < 2; side++) {
     assert.ok(w.traffic[side][side * 2] > 0)
     assert.equal(w.reserves[side], 1)
   }
   run(w, 19)
+  assert.equal(w.contact, -1)
+  assert.deepEqual(w.damage, [0, 0])
+  contact(w)
+  waitFor(w, () => w.damage.every((n) => n > 0) && w.cast.length, 120)
   assert.ok(w.contact > 0 && w.damage.every((n) => n > 0))
   assert.ok(w.cast.length)
   for (const p of w.cast) {
@@ -102,7 +108,8 @@ test('jump and reserve orders use the owning home system and support custom rost
 })
 test('snapshots preserve pending volleys, damaged modules, orders, RNG and sector scans', () => {
   const w = new War(campaign(512))
-  run(w, 113.25)
+  contact(w, 12.25)
+  waitFor(w, () => w.cast.some((p) => p.at > w.tick), 50)
   w.command({ kind: 'stance', side: 1, value: 1 })
   w.command({ kind: 'objective', side: 0, value: 2 })
   w.command({ kind: 'hold', ids: [w.flag[0]] })
@@ -234,8 +241,11 @@ test('all three strongholds must be connected and continuously held to win', () 
 
 test('the live route agrees with every actor on every tick, including inter-wave carrier launches', () => {
   const w = new War(campaign(512))
-  for (let frame = 0; frame < 128 * 20 && !w.result; frame++) {
+  let launches = 0
+  for (let frame = 0; frame < 1500 * 20 && !w.result; frame++) {
+    const prior = w.n
     w.step()
+    for (let i = prior; i < w.n; i++) if (w.a.hangar[i]) launches++
     const counts = [
       [0, 0, 0, 0],
       [0, 0, 0, 0],
@@ -248,6 +258,7 @@ test('the live route agrees with every actor on every tick, including inter-wave
       w.count,
     )
   }
+  assert.ok(launches > 0)
 })
 
 test('a doctrine order can swing a full war with unchanged fleets and battle seed', () => {
@@ -273,7 +284,15 @@ test('visual sampling and camera locks never change a combat result or pending s
   for (const w of [rendering, quiet]) {
     w.subject = w.flag[1]
     w.selected = w.flag[0]
-    run(w, 118.6)
+    contact(w, 33.6)
+  }
+  for (
+    let k = 0;
+    k < 900 && !(rendering.fx.length && rendering.cast.some((p) => p.at > rendering.tick));
+    k++
+  ) {
+    rendering.step()
+    quiet.step()
   }
   assert.ok(rendering.fx.length && rendering.cast.length)
   assert.deepEqual(quiet.fx, [])
@@ -292,7 +311,7 @@ test('visual sampling and camera locks never change a combat result or pending s
 
 test('batched flight publishes a whole tick and drains cleanly for orders and saves', () => {
   const w = new War(campaign(32768))
-  run(w, 105)
+  contact(w, 12)
   const ref = War.restore(structuredClone(w.snapshot()))
   const a = w.a
   assert.ok(w.contact > 0)

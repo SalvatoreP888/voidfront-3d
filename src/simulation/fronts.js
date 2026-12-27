@@ -60,7 +60,7 @@ export function sectorAt(x, y, z = 0) {
 }
 export function advancingSide(n) {
   const side = n.velocity > 0 ? 0 : 1
-  return !n.supply && Math.abs(n.velocity) > 19 && n.presence[side] ? side : -1
+  return !n.supply && Math.abs(n.velocity) > 7 && n.presence[side] ? side : -1
 }
 export function activeFronts(war) {
   return frontOrder.concat(depots, [0, 2]).filter((id) => war.tick - war.nodes[id].last < 120)
@@ -147,6 +147,9 @@ export function post(war, wing, id) {
     y * 0.18 * Math.cos(phase) + z * 0.22 * Math.sin(phase) - (1 - 2 * wing.side) * layer * 610
   wing.changed = war.tick
 }
+// Leave headroom under the normal drive limit for pilots to rejoin.
+export const convoyThrottle = (wing) => 0.976 - ((wing * 7) % 13) * 0.0018
+
 export function assignWing(war, side, site) {
   const index = war.wings.length
   const wing = {
@@ -155,7 +158,7 @@ export function assignWing(war, side, site) {
     route: site,
     // Task groups hold common cruise speeds, with fast vanguards and
     // deliberate relief columns. Never let a smaller escort outrun its line.
-    cruise: 1.06 - ((war.wingCount[side] * 7) % 13) * 0.011,
+    cruise: convoyThrottle(war.wingCount[side]),
     alive: 0,
     onStation: 0,
     pinned: false,
@@ -420,7 +423,9 @@ export function advance(war) {
     let want = 0
     if (n.first >= 0 && left + right > 0) {
       const pressure = (left - right) / (left + right)
-      const decisiveness = left * right ? 108 + 244 * Math.abs(pressure) : 820
+      // The front has to be slow enough for the slowest capital rank
+      // to hold formation even when the line is giving ground.
+      const decisiveness = left * right ? 12 + 29 * Math.abs(pressure) : 51
       const bias = clamp(pressure * 2.46, -1, 1)
       // After a breakthrough the remaining forces exploit it until the next
       // rally point. A flanking relief force can then push them back again.
@@ -428,9 +433,9 @@ export function advance(war) {
       if (!left || !right) {
         const forward = (n.line - n.x) * Math.sign(want)
         const owner = left ? -1 : 1
-        if (n.owner !== owner && forward > 200) want = -Math.sign(want) * Math.min(forward, 650)
+        if (n.owner !== owner && forward > 200) want = -Math.sign(want) * Math.min(forward, 51)
       }
-    } else if (!left && !right) want = clamp((n.x - n.line) * 0.18, -1350, 1350)
+    } else if (!left && !right) want = clamp((n.x - n.line) * 0.18, -51, 51)
     n.velocity += (want - n.velocity) * 0.091
     const next = n.line + n.velocity * 0.2
     n.line = clamp(next, n.x - maxPush, n.x + maxPush)
@@ -470,6 +475,17 @@ export function redeploy(war) {
       )
         continue
       const source = war.nodes[g.site]
+      // A fleet reaching a quiet post first must meet the inbound fleet.
+      // Otherwise staggered arrival times let the two sides trade places.
+      if (
+        frontOrder.includes(source.id) &&
+        source.assigned[1 - s] &&
+        (source.first < 0 || war.tick - source.first < 60 * 85)
+      )
+        continue
+      // Do not peel a whole wing away on the strength of one scout
+      // entering the station radius while its capital ships are still at sea.
+      if (g.onStation * 2 < g.alive) continue
       if (source.id === far && war.nodes[1].owner === -sign) continue
       if (source.supply && source.assigned[s] - g.alive < war.count[s] * 0.013) continue
       const relief = gate.assigned[s] < guard
@@ -477,7 +493,8 @@ export function redeploy(war) {
         continue
       const extra = source.assigned[s] - g.alive
       if (extra < 1 && source.id !== home && source.owner !== -sign) continue
-      if (!relief && source.force[1 - s] && source.force[s] < source.force[1 - s] * 1.42) continue
+      if (source.force[1 - s] && source.force[s] < source.force[1 - s] * (relief ? 1.3 : 1.8))
+        continue
       if (extra < Math.max(1, war.count[s] * source.weight * 0.15) && source.id !== home) continue
       let best = relief ? gate : null,
         rank = relief ? Infinity : 0.26

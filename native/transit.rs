@@ -34,26 +34,30 @@ pub extern "C" fn transit(
             let spool = (1.0 - (leave - tick) as f32 / 88.0).max(0.0);
             a.phase[i] = if spool > 0.0 { SPOOL } else { MUSTER };
             x = a.startX[i]
-                + (sign * (home - 3200.0) + a.rallyX[i] - a.startX[i]) * v
+                + (sign * (home - 3200.0) - a.startX[i]) * v
                 + sign * 3200.0 * spool.powi(4);
             y = a.startY[i] + (a.rallyY[i] - a.startY[i]) * v;
             z = a.startZ[i] + (a.rallyZ[i] - a.startZ[i]) * v;
         } else if tick < enter {
             a.phase[i] = WARP;
             system = 3 + side as u8;
-            x = sign * (home + 76000.0 * (tick - leave) as f32 / (enter - leave) as f32)
-                + a.rallyX[i];
+            x = sign * (home + 76000.0 * (tick - leave) as f32 / (enter - leave) as f32);
             y = a.rallyY[i];
             z = a.rallyZ[i];
         } else {
             // Every interstellar crossing ends at this faction's gate.
             // Ownership, destination and launch wave never move the exit.
             system = 1;
-            let u = ((tick - enter) as f32 / 54.0).min(1.0);
-            x = sign * (-gate + 1095.0 - 2450.0 * (1.0 - u).powi(3) + 255.0 * u) + a.rallyX[i];
+            // At the first published Centauri tick the bow is exactly in
+            // the gate plane. Leave the aperture at idle thrust. Never
+            // carry the lane velocity onto the far side of the gate.
+            let age = (tick - enter) / (60 / HZ);
+            let exit_speed = 42.0;
+            x = sign * (-gate + exit_speed * age.min(17) as f32 / HZ as f32);
+            a.vx[i] = sign * exit_speed;
             y = a.rallyY[i];
             z = a.rallyZ[i];
-            if u >= 1.0 {
+            if age >= 18 {
                 if a.order[i] == 4 {
                     a.dx[i] = x;
                     a.dy[i] = y;
@@ -61,10 +65,8 @@ pub extern "C" fn transit(
                     a.order[i] = 1;
                 }
                 a.phase[i] = LIVE;
-                a.vx[i] = sign * 285.0;
             } else {
                 a.phase[i] = DROP;
-                a.vx[i] = sign * (285.0 + 8166.0 * (1.0 - u).powi(2));
             }
             a.vy[i] = 0.0;
             a.vz[i] = 0.0;

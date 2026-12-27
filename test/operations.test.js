@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { contact, waitFor } from './voyage.js'
 import assert from 'node:assert/strict'
 import { War } from '../src/simulation/war.js'
 import { campaign, LIVE } from '../src/simulation/theater.js'
@@ -56,7 +57,8 @@ test('route previews are read-only and invalid or overcommitted orders do not mu
 test('both orbital paths climb or dive, descend to the station and hold until released', () => {
   const w = new War(campaign(2048))
   const ops = [send(w), send(w, 1, { to: 8, path: 2 })]
-  run(w, 50)
+  const mid = Math.min(...ops.map((op) => op.eta)) / 120
+  run(w, mid)
   assert.ok(ops[0].center[2] > 18500)
   assert.ok(ops[1].center[2] < -18500)
   for (const op of ops) {
@@ -64,11 +66,16 @@ test('both orbital paths climb or dive, descend to the station and hold until re
     assert.equal(op.state, 'crossing')
     assert.ok(op.alive === op.ships)
   }
-  run(w, 44)
+  waitFor(w, () => ops.every((op) => op.state === 'holding'))
   for (const op of ops) {
     assert.equal(op.state, 'holding')
     assert.ok(op.passed)
-    assert.ok(Math.abs(op.eta - op.arrived) < 60, 'arrival estimate within one simulation second')
+    assert.ok(
+      Math.abs(op.eta - op.arrived) < (op.eta - op.start) * 0.03,
+      'arrival estimate within 3% including gate clearance and course changes, error ' +
+        (op.eta - op.arrived) / 60 +
+        's',
+    )
     w.command({ kind: 'objective', side: op.side, value: 4 })
     for (const group of op.groups) {
       const g = w.wings[group]
@@ -98,7 +105,7 @@ test('voluntary reinforcements rejoin on arrival and separate ship orders take p
   assert.equal(detour.state, 'dispersed')
   assert.ok(w.wings[detour.groups[0]].pinned)
   assert.equal(w.wings[detour.groups[0]].site, 10)
-  run(w, 104)
+  waitFor(w, () => op.state === 'joined')
   assert.equal(op.state, 'joined')
   assert.ok(!engaged(op))
   assert.ok(op.groups.every((index) => w.wings[index].operation === 0))
@@ -108,19 +115,38 @@ test('voluntary reinforcements rejoin on arrival and separate ship orders take p
 
 test('relief reports compare the ordering side’s pressure on departure and arrival once', () => {
   const w = new War(campaign(2048))
-  run(w, 111)
+  contact(w)
+  waitFor(
+    w,
+    () =>
+      w.nodes[1].presence.every(Boolean) &&
+      [0, 1].every((s) =>
+        staging(w, s).some((row) => row.id !== 1 && row.ready.length && !row.waiting),
+      ),
+  )
+  const startState = structuredClone(w.snapshot())
   for (const side of [0, 1]) {
-    const n = w.nodes[5]
+    const w = War.restore(structuredClone(startState))
+    const n = w.nodes[1]
     const local = () => (side ? 100 - bluePressure(w, n) : bluePressure(w, n))
     assert.ok(n.presence.every(Boolean))
     const start = local()
-    const op = send(w, side, { from: 6, to: n.id, wings: 1, path: 0, hold: false })
+    const source = staging(w, side)
+      .filter((row) => row.id !== n.id && row.ready.length && !row.waiting)
+      .sort((a, b) => Math.abs(w.nodes[a.id].y) - Math.abs(w.nodes[b.id].y))[0]
+    const op = send(w, side, { from: source.id, to: n.id, wings: 1, path: 0, hold: false })
     assert.equal(op.initialPressure, start)
-    while (engaged(op) && w.tick < op.start + 60 * 34) w.step()
+    waitFor(w, () => !engaged(op))
     assert.equal(op.state, 'joined')
     const expected = `${side ? 'Orange' : 'Blue'} pressure ${start}% → ${local()}%`
     run(w, 1)
-    const reports = w.events.filter((e) => e.priority && e.side === side && e.sector === n.id)
+    const reports = w.events.filter(
+      (e) =>
+        e.priority &&
+        e.side === side &&
+        e.sector === n.id &&
+        e.text.includes('reinforcements arrived'),
+    )
     assert.equal(reports.length, 1)
     assert.ok(reports[0].text.endsWith(expected), reports[0].text)
   }
@@ -157,7 +183,8 @@ test('replaying from seed or restoring a mid-flight save reproduces the full bat
   const point = historical(w, w.timeline[104])
   assert.ok(point.tracks.length > 0)
   assert.equal(point.tick, 104 * 60)
-  assert.ok(point.nodes.some((n) => n.presence[0] > 0))
+  assert.ok(point.nodes.every((n) => !n.firing[0] && !n.firing[1]))
+  assert.ok(point.tracks.every((p) => Math.abs(((p & 32767) / 16383.5 - 1) * w.span) > 255000))
   assert.deepEqual(sample(w).count, w.count)
   const branch = new War(w.config)
   rewind(branch, w.orders, 105 * 60)

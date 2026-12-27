@@ -1,7 +1,7 @@
 import { classes, factions, teams } from './catalog.js'
 import { button, esc, icon } from './interface.js'
 import { DEAD, LIVE, frontNames } from './simulation/theater.js'
-import { flightLead, flightMembers, flightSubject, nextFlag, routeTo } from './render/flights.js'
+import { flightLead, flightMembers, flightSubject, nextFlag, underway } from './render/flights.js'
 import { preview } from './render/models.js'
 import { compareHulls } from './compare.js'
 
@@ -97,12 +97,12 @@ export function updateObserver(w, view, advancing) {
   }
 }
 
+export function passageInfo(w, view) {
+  return underway(w, watching(view), view.width)
+}
+
 export function travelLabel(w, view) {
-  const i = watching(view)
-  if (i < 0 || w.a.order[i]) return ''
-  const route = routeTo(w, i)
-  if (!route || route.remaining < 2800) return ''
-  return route.name + ' · ' + fmt.format(Math.round(route.remaining / 100) * 100) + ' to go'
+  return passageInfo(w, view)?.label || ''
 }
 
 export function shipCamera(w, view, kind, id) {

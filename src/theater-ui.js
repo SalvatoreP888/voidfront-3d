@@ -19,7 +19,7 @@ import { button, choose, options, libraryTitle, primary, stripe, time, tool } fr
 import { shipAt, live } from './render/camera.js'
 import { flightLead } from './render/flights.js'
 
-import { travelLabel } from './shipwatch.js'
+import { travelLabel, passageInfo } from './shipwatch.js'
 import { tacticalHUD, updateScope, strategicLayer } from './front-map.js'
 import { activeFronts, advancingSide } from './simulation/fronts.js'
 
@@ -96,7 +96,7 @@ export function briefing(config, seed) {
       <div>${scales.map((value, i) => button('scale-' + i, fmt(value), '', ships === value ? 'active' : '', `aria-pressed="${ships === value}"`)).join('')}</div>
       <p aria-live="polite">${shipTotals(config)}</p></div>
     </div>
-    <div class="actions"><p>Hold both gates and Concord for 5 mission minutes or wipe out the enemy.<br>At ${time(warDuration * 60)}, the fleet with the most points wins.</p><span class="grow"></span>${seed}${primary('launch', 'Launch war', 'play')}</div>
+    <div class="actions"><p>Warp to your gate, then sail to battle. First fire in about 23 min at 30×.<br>Hold both gates and Concord for 5 mission minutes or lead at ${time(warDuration * 60)}.</p><span class="grow"></span>${seed}${primary('launch', 'Launch war', 'play')}</div>
   </section>`
   )
 }
@@ -238,14 +238,20 @@ export function updateRoute(b, view, skipping) {
         fmt(n.b)
     }
   }
-  let label = travel
-    ? fmt(travel) + ' in transit'
-    : b.firstArrival.every((x) => x < 0)
-      ? 'Fleets assembling'
-      : b.contact < 0
-        ? travelLabel(b, view) || 'Crossing Alpha Centauri'
-        : ''
+  const passage = b.contact < 0 && !skipping && passageInfo(b, view)
+  let label =
+    passage?.label ||
+    (b.firstArrival.some((x) => x >= 0)
+      ? 'Normal space · Crossing Alpha Centauri'
+      : travel
+        ? fmt(travel) + ' warping to gates'
+        : 'Fleets assembling')
   const phase = $('phase')
+  phase.classList.toggle('sailing', passage?.fraction != null)
+  if (passage?.fraction != null) {
+    phase.style.setProperty('--progress', passage.fraction * 100 + '%')
+    phase.style.setProperty('--signal', teams[passage.side])
+  }
   if (b.contact >= 0) {
     const held = Math.max(...b.hold)
     const count = activeFronts(b).length
@@ -296,12 +302,18 @@ export function updateRoute(b, view, skipping) {
     (view.mode === 'Follow' || view.mode === 'Chase')
   )
     label = travelLabel(b, view) || label
-  if (skipping) label = 'Advancing to contact'
+  if (skipping)
+    label = b.firstArrival.every((t) => t < 0)
+      ? 'Time lapse · Launch to gates'
+      : 'Time lapse · Normal space · J to stop'
   phase.textContent = label
   const skip = document.querySelector('[data-act="contact"]')
   if (skip) {
     skip.hidden = b.contact >= 0
     skip.classList.toggle('active', skipping)
+    skip.title = skipping ? 'Stop time lapse (J)' : 'Time lapse to first fire (J)'
+    skip.setAttribute('aria-label', skip.title)
+    skip.setAttribute('aria-pressed', String(skipping))
   }
 }
 export function warMap(b) {

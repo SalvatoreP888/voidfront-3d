@@ -19,6 +19,7 @@ import {
   waveInterval,
   depotFor,
   DEAD,
+  DROP,
   LIVE,
   MUSTER,
   phases,
@@ -29,6 +30,7 @@ import {
   fronts,
   supplyBlock,
   assignWing,
+  convoyThrottle,
   post,
   plan,
   advance,
@@ -41,7 +43,7 @@ import {
 
 // A fixed 20 Hz physics clock. Both game modes use the same 60 Hz order timestamps.
 const HZ = 20
-export const flightVersion = 3
+export const flightVersion = 4
 export const WAR_DT = 1 / HZ
 const stride = 60 / HZ
 // Strategic hull dimensions, plating, shield charge and local maneuvering
@@ -315,6 +317,8 @@ export class War {
       until = muster(this, first, end, wing, groups.length, yards[wing % yards.length], initial)
     }
     this.arriving.push({ start, end: this.n, until })
+    this.coasting = false
+    this.clearAt = Math.max(this.clearAt || 0, until + 23 * 60)
     positions(this)
     this.origin[side] = this.tick
     this.record(
@@ -488,8 +492,21 @@ export class War {
     const seed = this.seed
     const job = this.engine.pending
     if (!job) {
-      // Ships spend 0.9 seconds emerging before they are targetable.
-      if (arrived && step % 3 === 0) {
+      // Helm corrections can be less frequent between stations. Never
+      // omit a position step, an arrival, a launch, or a possible contact.
+      const helm = step % (HZ / 2) === 1
+      const { m, id } = this.engine
+      if (helm)
+        this.coasting =
+          arrived &&
+          this.contact < 0 &&
+          this.tick >= this.clearAt &&
+          !this.arriving.length &&
+          !this.legacy &&
+          !!m.open_space(id, moves)
+      if (this.coasting) {
+        if (helm) this.separate(step)
+      } else if (arrived && step % 3 === 0) {
         this.spatial()
         this.separate(step)
       }
@@ -498,7 +515,10 @@ export class War {
       if (arrived)
         for (let i = step % HZ; i < moves; i += HZ) if (a.phase[i] === LIVE) this.service(i)
     }
-    if (arrived && this.engine.physics(this, this.n, -1, false, until) === false) {
+    if (this.coasting) {
+      const { m, id } = this.engine
+      m.sail(id, this.n, this.tick, this.stance[0], this.stance[1], step % (HZ / 2) === 1)
+    } else if (arrived && this.engine.physics(this, this.n, -1, false, until) === false) {
       // Servicing can launch carrier fighters. Publish those actors and the
       // updated counters only with the corresponding completed flight frame.
       if (this.n > moves) {
@@ -544,7 +564,8 @@ export class War {
     }
     for (let s = 0; s < 2; s++)
       if (this.reserves[s] && (!this.count[s] || this.tick >= this.nextWave[s])) this.deploy(s)
-    if (step % 4 === 0) this.census(this.contact >= 0)
+    if (second || ((!this.coasting || this.operations.length) && step % 4 === 0))
+      this.census(this.contact >= 0)
     if (step % 40 === 0) redeploy(this)
     if (!this.count[0] || !this.count[1]) {
       this.census()
@@ -553,7 +574,17 @@ export class War {
         'Opposing fleet destroyed',
       )
     } else if (second) this.strategic()
-    if (second || this.result) remember(this)
+    // Sample tightly while the first wings leave. Later, retain the
+    // arrival and first-fire windows and a regular trace of the long voyage.
+    if (
+      this.result ||
+      (second &&
+        (this.tick <= 120 * 60 ||
+          this.tick % 480 === 0 ||
+          this.arriving.length ||
+          (this.contact >= 0 && this.tick - this.contact < 60 * 30)))
+    )
+      remember(this)
     return true
   }
   finish(winner, reason) {
@@ -604,17 +635,23 @@ export class War {
         a.side[ids[0]],
       )
     } else if (kind === 'jumpNow') {
-      for (let i = 0; i < this.n; i++)
-        if (a.side[i] === side && a.phase[i] === MUSTER) {
-          const delta = Math.max(0, a.leave[i] - this.tick - 110 - (a.group[i] % 47))
+      // Advance a departure queue as a block. Repeated button presses
+      // must not collapse its clearance intervals or move a ship in flight.
+      for (const { start, end } of this.arriving) {
+        if (a.side[start] !== side) continue
+        const advance = Math.max(0, a.leave[start] - this.tick - 110)
+        if (!advance) continue
+        for (let i = start; i < end; i++) {
+          if (a.phase[i] !== MUSTER) continue
           a.startX[i] = a.x[i]
           a.startY[i] = a.y[i]
           a.startZ[i] = a.z[i]
           a.origin[i] = this.tick
-          a.leave[i] -= delta
-          a.enter[i] -= delta
-          a.ready[i] -= delta
+          a.leave[i] -= advance
+          a.enter[i] -= advance
+          a.ready[i] -= advance
         }
+      }
       this.record('Early jump ordered', side)
     } else {
       const ids = action.ids || this.ids(side, action.wing)
@@ -658,6 +695,7 @@ export class War {
         a.side[ids[0]],
       )
     }
+    this.coasting = false
     this.orders.push({ tick: this.tick, action: structuredClone(action) })
     this.census()
     return operation
@@ -706,7 +744,6 @@ export class War {
     }
     if (a.hangar[i]) return 'Launching'
     if (a.order[i]) return ['', 'Holding', 'Moving', 'Focused fire', 'Hold on arrival'][a.order[i]]
-    if (Math.hypot(a.vx[i], a.vy[i], a.vz[i]) > 1200) return 'Cruising'
     const design = this.templates[a.type[i]]
     const g = this.wings[a.group[i]]
     if (g.strike >= 0 && g.strike === a.target[i]) {
@@ -717,6 +754,9 @@ export class War {
     if (this.tick - a.fireAt[i] < 18) return design.battery.length > 1 ? 'Firing salvo' : 'Firing'
     if (a.target[i] >= 0 && a.reload[i] > this.tick && a.ready[i] >= a.reload[i]) return 'Reloading'
     if (a.target[i] >= 0) return 'Tracking target'
+    if (a.leave[i] && this.tick - a.enter[i] < 23 * 60) return 'Clearing gate'
+    if ((g.gx - a.x[i]) ** 2 + (g.gy - a.y[i]) ** 2 + (g.gz - a.z[i]) ** 2 > 3800 ** 2)
+      return 'Normal space'
     if (g.pinned || g.guard) return 'Guarding station'
     return design.bp.kind === 0 ? 'Screening' : 'Forming line'
   }
@@ -947,6 +987,48 @@ export class War {
     a.gun.fill(0)
     this.census()
   }
+  // Retire the old departure boost without rewinding ships to the gate
+  // or regenerating live formations, damage, bay launches or player orders.
+  importPassage() {
+    this.legacy = true
+    const a = this.a
+    const count = [0, 0]
+    for (const g of this.wings) g.cruise = convoyThrottle(count[g.side]++)
+    for (let i = 0; i < this.n; i++) {
+      if (a.leave[i]) a.rallyX[i] = 0
+      if (a.phase[i] === DROP) {
+        a.phase[i] = LIVE
+        if (a.order[i] === 4) {
+          a.order[i] = 1
+          a.dx[i] = a.x[i]
+          a.dy[i] = a.y[i]
+          a.dz[i] = a.z[i]
+        }
+      }
+      if (a.phase[i] !== LIVE || a.hangar[i]) continue
+      const speed = Math.hypot(a.vx[i], a.vy[i], a.vz[i])
+      // Preserve ordinary fighter maneuvers in existing combat saves.
+      const limit = a.flight[i] ? Math.max(cruiseSpeed, a.speed[i] * 1.16) : cruiseSpeed
+      if (speed > limit + 0.001) {
+        const scale = limit / speed
+        a.vx[i] *= scale
+        a.vy[i] *= scale
+        a.vz[i] *= scale
+      }
+    }
+    for (const op of this.operations) {
+      if (op.state !== 'crossing') continue
+      const start = op.center || op.origin
+      const gap = (a, b) => Math.hypot(...a.map((x, j) => x - b[j]))
+      const d =
+        !op.passed && op.via
+          ? gap(start, op.via) + gap(op.via, op.destination)
+          : gap(start, op.destination)
+      op.eta = this.tick + Math.round((60 * Math.max(0, d - 11100)) / cruiseSpeed)
+    }
+    this.flightVersion = flightVersion
+    this.engine.positions(this)
+  }
   static restore(snapshot) {
     const war = new War(snapshot.config)
     if (!snapshot.a.group && snapshot.nodes.length === 3) war.importCentral(snapshot)
@@ -956,11 +1038,12 @@ export class War {
       Object.assign(war, state)
       war.engine.restore(war, { a, boxes, queue })
     }
-    if (snapshot.flightVersion !== flightVersion || !snapshot.a.group || snapshot.span < war.span) {
+    if (!(snapshot.flightVersion >= 3) || !snapshot.a.group || snapshot.span < war.span) {
       if (snapshot.span < war.span) war.importHull()
       war.flightVersion = flightVersion
       war.importRanks()
     }
+    if (snapshot.flightVersion !== flightVersion) war.importPassage()
     if (!snapshot.timeline) {
       war.timeline = []
       war.events = [...war.log].reverse()

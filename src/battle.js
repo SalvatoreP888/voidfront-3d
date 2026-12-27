@@ -182,7 +182,6 @@ export class Battle {
       fire: 0,
       hitAt: -500,
       born: this.tick,
-      jumpReady: 0,
       dead: null,
       nextMount: 0,
       mount: 0,
@@ -238,12 +237,11 @@ export class Battle {
     for (const id of ids) {
       const s = this.ships[id]
       if (!s || s.dead !== null) continue
-      if (kind === 'jump') {
-        if (!this.canJump(s) || this.nodes[value]?.control !== (s.side ? 1 : -1)) continue
-        s.energy -= 35
-        s.jumpReady = this.tick + 900
-        s.order = { kind, value, arrive: this.tick + 120 }
-        this.effect('warp', s, s.d.r * 1.5, s.side)
+      // Old replays may still name the order 'jump'. All local orders use
+      // the same helm and engines. Ownership only authorizes a destination.
+      if (kind === 'transfer' || kind === 'jump') {
+        if (!this.canTransfer(s) || this.nodes[value]?.control !== (s.side ? 1 : -1)) continue
+        s.order = { kind: 'transfer', value }
       } else if (kind === 'move' && ids.length > 1) {
         const cols = Math.ceil(Math.cbrt(ids.length * 2))
         const rows = Math.ceil(ids.length / (cols * cols))
@@ -268,33 +266,20 @@ export class Battle {
       s.retarget = 0
     }
   }
-  canJump(s) {
-    return (
-      this.wide &&
-      s.dead === null &&
-      s.energy >= 35 &&
-      s.engine > 0 &&
-      s.power > 0 &&
-      this.tick >= s.jumpReady
-    )
+  canTransfer(s) {
+    return this.wide && s.dead === null && s.engine > 0 && s.power > 0
   }
   reinforce(side) {
     if (!this.reserves[side]) return
     this.reserves[side]--
     const sign = side ? -1 : 1
-    const base = this.nodes
-      .filter((n) => n.control * sign <= -1)
-      .sort((a, b) => sign * (b.x - a.x))[0]
     const incoming = this.ships.filter((s) => s.side === side && s.born === 0).reverse()
     const count = Math.ceil(incoming.length * 0.3)
     for (let i = 0; i < count; i++) {
-      const s = this.spawn(
-        side,
-        incoming[i].type,
-        base?.x ?? -sign * this.span * 0.86,
-        (base?.y || 0) + Math.sin(i * 4) * 160,
-      )
-      this.effect('warp', s, 30, side)
+      // Reserve ships enter from the friendly edge, even if a forward
+      // stronghold is held. Offset successive files along that edge.
+      const y = Math.sin(i * 2.4) * this.height * 0.79
+      this.spawn(side, incoming[i].type, -sign * this.span * 0.94, y)
     }
     this.record(count + ' reinforcements arrived', side)
   }
@@ -387,7 +372,8 @@ export class Battle {
     const range = s.d.reach * (fighter ? 0.67 : 0.83) * [1, 0.83, 1.1][stance]
     const speed = s.d.speed * (0.25 + 0.75 * s.power) * s.engine * (stance === 1 ? 1.1 : 1)
     const gap = Math.sqrt(sq(s, t))
-    const ordered = manual?.kind === 'move' || manual?.kind === 'hold'
+    const transfer = manual?.kind === 'transfer' ? this.nodes[manual.value] : null
+    const ordered = manual?.kind === 'move' || manual?.kind === 'hold' || transfer
     let mark = null
     if (this.wide && !manual) {
       let best = Infinity
@@ -404,12 +390,19 @@ export class Battle {
     }
     let x, y, z
     if (ordered) {
-      const p = manual.value
+      const p = transfer
+        ? { x: transfer.x + Math.cos(s.phase) * 58, y: transfer.y + Math.sin(s.phase) * 58, z: 0 }
+        : manual.value
       x = p.x
       y = p.y
       z = p.z || 0
-      s.decision = manual.kind === 'hold' ? 'Holding position' : 'Moving to waypoint'
-      if (manual.kind === 'move' && sq(s, p) < 24 ** 2) {
+      s.decision = transfer
+        ? 'Underway to ' + transfer.name
+        : manual.kind === 'hold'
+          ? 'Holding position'
+          : 'Moving to waypoint'
+      if ((transfer || manual.kind === 'move') && sq(s, p) < 24 ** 2) {
+        if (transfer) this.record(s.name + ' arrived at ' + transfer.name, s.side)
         s.laneY = y
         s.laneZ = z
         s.order = null
@@ -558,32 +551,12 @@ export class Battle {
         }
       }
     }
-    if (s.order?.kind === 'jump') {
+    if (s.order?.kind === 'jump') s.order = { kind: 'transfer', value: s.order.value }
+    if (s.order?.kind === 'transfer') {
       const n = this.nodes[s.order.value]
-      if (!s.power || !s.engine || n.control !== (s.side ? 1 : -1)) {
+      if (!this.canTransfer(s) || n?.control !== (s.side ? 1 : -1)) {
         s.order = null
-        this.record(s.name + ' jump interrupted', s.side)
-      } else if (this.tick < s.order.arrive) {
-        s.decision = 'Charging jump to ' + n.name
-        s.vx *= 0.96
-        s.vy *= 0.96
-        s.vz *= 0.96
-        s.z += s.vz * DT
-        s.x += s.vx * DT
-        s.y += s.vy * DT
-        return
-      } else {
-        this.effect('warp', s, s.d.r * 2, s.side)
-        s.x = n.x + Math.cos(s.phase) * 60
-        s.y = n.y + Math.sin(s.phase) * 60
-        s.laneY = s.y
-        s.laneZ = 0
-        s.vx = s.vy = s.ax = s.ay = s.vz = s.az = s.z = 0
-        s.aim = null
-        this.effect('warp', s, Math.max(35, s.d.r * 2), s.side)
-        this.record(s.name + ' arrived at ' + n.name, s.side)
-        s.order = null
-        return
+        this.record(s.name + ' transfer interrupted', s.side)
       }
     }
     if (s.reserve && s.bays && s.power && s.launch <= this.tick && s.energy >= 15) {
@@ -596,7 +569,6 @@ export class Battle {
       wing.laneY = s.laneY + beam * (113 + (s.reserve % 3) * 89)
       wing.laneZ = s.laneZ - 86
       wing.vy = beam * 76
-      this.effect('warp', wing, 24, s.side)
     }
     s.energy = Math.min(
       100,
@@ -777,13 +749,7 @@ export class Battle {
     this.tick++
     this.index()
     this.contacts()
-    let jumped = false
-    for (const s of this.ships)
-      if (s.dead === null) {
-        if (s.order?.arrive === this.tick) jumped = true
-        this.updateShip(s)
-      }
-    if (jumped) this.index()
+    for (const s of this.ships) if (s.dead === null) this.updateShip(s)
     let n = 0
     for (const p of this.shots) if (this.projectile(p)) this.shots[n++] = p
     this.shots.length = n

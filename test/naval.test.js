@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { contact, engagement, waitFor } from './voyage.js'
 import { War } from '../src/simulation/war.js'
 import { campaign, LIVE, DEAD, frontOrder } from '../src/simulation/theater.js'
 
@@ -45,26 +46,41 @@ test('the default war sustains separate firing lines with slow capital ships', (
   const w = new War(campaign(16384)),
     a = w.a
   const original = w.n
-  advance(w, 117)
-  const { friends, enemies } = closePairs(w)
-  assert.ok(friends < original * 0.025, friends + ' close friendly pairs')
-  assert.ok(enemies < original * 0.003, enemies + ' close hostile pairs')
-  const engaged = [0, 0],
+  contact(w)
+  const engaged = [new Set(), new Set()],
     ranges = [],
     fighterRanges = [],
-    speeds = []
-  for (let i = 0; i < w.n; i++) {
-    const j = a.target[i]
-    if (a.phase[i] !== LIVE || j < 0 || a.phase[j] !== LIVE || w.tick - a.fireAt[i] > 84) continue
-    engaged[a.side[i]]++
-    const range = Math.hypot(a.x[i] - a.x[j], a.y[i] - a.y[j], a.z[i] - a.z[j])
-    if (a.flight[i]) fighterRanges.push(range)
-    else ranges.push(range)
-    if (w.templates[a.type[i]].bp.kind >= 2) speeds.push(Math.hypot(a.vx[i], a.vy[i], a.vz[i]))
+    speeds = [],
+    sectors = new Set()
+  let simultaneous = 0
+  // Count unique shooters during the first major engagements. Fronts are
+  // hundreds of seconds of travel apart and no longer open fire together.
+  while (w.tick < w.contact + 185 * 60) {
+    w.step()
+    if (w.tick % 60) continue
+    const line = frontOrder.filter((i) => w.nodes[i].firing.every(Boolean))
+    simultaneous = Math.max(simultaneous, line.length)
+    for (const i of line) sectors.add(i)
+    if (w.tick % 600 === 0) {
+      const { friends, enemies } = closePairs(w)
+      assert.ok(friends < original * 0.025, friends + ' close friendly pairs')
+      assert.ok(enemies < original * 0.003, enemies + ' close hostile pairs')
+    }
+    for (let i = 0; i < w.n; i++) {
+      const j = a.target[i]
+      if (a.phase[i] !== LIVE || j < 0 || a.phase[j] !== LIVE || w.tick - a.fireAt[i] > 84) continue
+      const side = engaged[a.side[i]]
+      if (side.has(i)) continue
+      side.add(i)
+      const range = Math.hypot(a.x[i] - a.x[j], a.y[i] - a.y[j], a.z[i] - a.z[j])
+      if (a.flight[i]) fighterRanges.push(range)
+      else ranges.push(range)
+      if (w.templates[a.type[i]].bp.kind >= 2) speeds.push(Math.hypot(a.vx[i], a.vy[i], a.vz[i]))
+    }
   }
   const median = (values) => values.sort((x, y) => x - y)[Math.floor(values.length / 2)]
   assert.ok(
-    engaged.every((count) => count > 800),
+    engaged.every((side) => side.size > 1500),
     'both fleets must actually fire',
   )
   assert.ok(median(ranges) > 1040, 'gun lines engage well beyond close quarters')
@@ -73,8 +89,8 @@ test('the default war sustains separate firing lines with slow capital ships', (
     'fighters make close attack runs',
   )
   assert.ok(speeds.length > 900 && median(speeds) < 145, 'gun ships making way at battle speed')
-  assert.ok(frontOrder.every((id) => w.nodes[id].firing.every(Boolean)))
-  advance(w, 135)
+  assert.ok(simultaneous >= 5)
+  assert.ok(sectors.size >= 5)
   let survivors = 0
   for (let i = 0; i < original; i++) if (a.phase[i] !== DEAD) survivors++
   assert.ok(
@@ -105,8 +121,7 @@ test('exact overlaps separate, and large move and focus orders give each ship a 
 })
 
 test('an explicit target has one loss report across a save and two separate orders', () => {
-  const w = new War(campaign(2048))
-  advance(w, 103)
+  const w = engagement(2048, 29)
   const a = w.a
   const id = w
     .ids(1)
@@ -120,11 +135,13 @@ test('an explicit target has one loss report across a save and two separate orde
     w.command({ kind: 'attack', ids: group, value: { id } })
   assert.deepEqual(w.priorityTargets, [id])
   const restored = War.restore(structuredClone(w.snapshot()))
-  advance(restored, 147)
+  advance(restored, w.tick / 60 + 100)
   assert.equal(restored.a.phase[id], DEAD)
   assert.deepEqual(restored.priorityTargets, [])
   assert.deepEqual(
-    restored.events.filter((e) => e.priority).map((e) => e.text),
+    restored.events
+      .filter((e) => e.priority && e.text.startsWith('Priority target'))
+      .map((e) => e.text),
     ['Priority target destroyed · ' + name],
   )
   assert.ok(ids.every((i) => restored.a.phase[i] === DEAD || restored.a.order[i] !== 3))
@@ -174,8 +191,8 @@ test('one surviving long-range railgun fires once per reload, even with shorter 
 })
 
 test('a pre-formation save keeps its ships, component damage, orders and rounds already in flight', () => {
-  const w = new War(campaign(512))
-  advance(w, 117)
+  const w = engagement(512, 20)
+  waitFor(w, () => w.cast.some((p) => p.at > w.tick) && w.a.initialized.some(Boolean), 100)
   const ids = w.ids(0).slice(0, 10)
   w.command({ kind: 'attack', ids, value: { id: w.ids(1)[0] } })
   const data = structuredClone(w.snapshot())
@@ -198,6 +215,6 @@ test('a pre-formation save keeps its ships, component damage, orders and rounds 
     ids.length,
   )
   assert.ok(next.wings.every((wing) => Number.isInteger(wing.berth)))
-  advance(next, 118)
-  assert.equal(next.tick, 118 * 60)
+  advance(next, (w.tick + 60) / 60)
+  assert.equal(next.tick, w.tick + 60)
 })

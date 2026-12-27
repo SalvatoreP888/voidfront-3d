@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { engagement, waitFor } from './voyage.js'
 import assert from 'node:assert/strict'
 import { CameraRig } from '../src/render/camera.js'
 import { rewind, highlight } from '../src/simulation/journal.js'
@@ -83,15 +84,15 @@ test('defenders intercept a marked strike and a real torpedo stays queued across
 })
 
 test('the Director follows a real bombing run and cuts to the same target', () => {
-  const w = new War(campaign(2048))
+  const w = engagement(2048, 55)
   const rig = new CameraRig()
   rig.resize(1280, 720)
   rig.film = true
   let mark,
     seen = 0
-  while (w.tick < 60 * 320 && !w.result) {
+  while (!w.result) {
     w.step()
-    if (w.tick % 6 || w.tick < 60 * 148) continue
+    if (w.tick % 6) continue
     rig.updateCamera(w, 0.1, 0)
     const shot = rig.shot
     if (shot.kind === 'Strike') {
@@ -115,8 +116,13 @@ test('the Director follows a real bombing run and cuts to the same target', () =
 })
 
 test('watching a strike and a loss rewinds to the same actors and leaves their order tape intact', () => {
-  const w = new War(campaign(2048))
-  while (w.tick < 60 * 311 && !w.result) w.step()
+  const w = engagement(2048)
+  waitFor(
+    w,
+    () =>
+      w.tick % 60 === 0 &&
+      ['Strike', 'Loss'].every((kind) => w.events.some((e) => e.camera?.kind === kind)),
+  )
   assert.equal(
     highlight(
       w.events.find((e) => !e.camera),

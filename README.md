@@ -1,6 +1,6 @@
-# Voidfront 2 · 0.6.0
+# Voidfront 2 · 0.6.1
 
-[Play Voidfront 2 on GitHub Pages](https://salvatorep888.github.io/voidfront-3d/) · [Fleet guide (PDF)](docs/playtest/armada-field-guide.pdf) · [Read the playtest and comparison with v0.5](PLAYTEST.md)
+[Play Voidfront 2 on GitHub Pages](https://salvatorep888.github.io/voidfront-3d/) · [Fleet guide (PDF)](docs/playtest/armada-field-guide.pdf) · [Read the gate-to-battle playtest](PLAYTEST.md)
 
 Voidfront 2 is a single-player, three-dimensional fleet warfare sandbox. Stage both fleets, watch the autonomous captains fight, and take command of either side at any time. Three.js renders the game in a browser with WebGL 2. The packaged **Voidfront-2.html** contains the game, models, maps, fonts, and audio. Open it directly in a current browser with WebAssembly. Hardware-accelerated WebGL 2 gives the best results. If WebGL is unavailable, the game draws the same 3D scene in software with simpler lighting and effects. The game runs offline.
 
@@ -8,7 +8,9 @@ Voidfront 2 is a single-player, three-dimensional fleet warfare sandbox. Stage b
 
 ## Watch the fleets meet
 
-Choose **Three-system war → Launch war**. Sol and Nidus each start with 8,192 ships. They jump once, to the West and East Gates of Alpha Centauri. The gates are 576,000 units apart. Every wing then travels under its own power toward its assigned sector. In the default war it takes **88.35 simulation seconds** from muster to first fire. Watch the columns separate in the wide shot, or press **J** to run the simulation ahead to the first shot.
+Choose **Three-system war → Launch war**. Each side starts with 8,192 ships. There are exactly two warp routes, **Sol → West Gate** and **Nidus → East Gate**. Both gates are in Alpha Centauri, 576,000 units apart. A ship reaches its gate at idle thrust, clears the ring in a launch lane, then turns for its post. Every sector, supply depot and far gate must be reached in normal space.
+
+The first shot on the default seed takes **22 minutes 40 seconds at 30×** on hardware keeping up with the clock. Press **U** to ride a flagship and watch its remaining distance. Press **2** to watch both lines fan out. **J** runs a time lapse of the same crossing on the system chart. Press **J** again to stop early. Playback returns to the Director at the first shot.
 
 - **4** opens the Fleet register. Pick a ship by class or name to ride with it. **Compare sizes** puts two hulls on the same scale. Drag either to turn both, or choose Side, Top, Bow or Quarter. On a phone, open **Battle menu → Fleet register**.
 - **I** follows a fighter flight. Press it again to switch sides. The **Select flight** button shows a hull bar for each fighter. White marks the leader. A lost pilot leaves an empty bar. The brackets mark the leader’s current target. Each flight has up to eight fighters. The leader sets the course, wingmen share targets and the outside pair covers crossing ships. When the leader goes down a surviving pilot takes over.
@@ -24,7 +26,7 @@ Each wing starts with up to 96 ships. Fighters screen the line, cruisers and oth
 Choose **Three-system war → Watch in cinema** for the automatic camera and original adaptive score. The Director starts with the flagship above Earth, crosses to the opposing fleet in the Nidus Expanse and rides through the jump to Alpha Centauri. Close shots follow actual ships, incoming rounds, shield reactions and hull breakups. In a longer war, the Director can follow a reserve flight back into the system. The camera stays on an active sector between a broadside and its deck view. The shot order changes during a long battle, with priority given to moving fronts. Victory gets a final orbit around a surviving ship.
 
 - **L** switches between the war interface and cinema. Move the pointer or tap to show playback controls. **Space** freezes the battle, even in the middle of a flyby. **Escape** returns to the normal camera controls and your previous speed.
-- **Dynamic speed** varies the pace with the shot. **Steady speed** holds the 30× target. **Reduced camera effects** disables banking, shake, speed changes and the automatic deck and torpedo views.
+- **Dynamic speed** varies the pace with the shot and caps the Centauri approach at 30×. **Steady speed** holds the 30× target. **Reduced camera effects** disables banking, shake, speed changes and the automatic deck and torpedo views.
 - Once the first shots are fired, pick a sector from the cinema controls or press **N** for the next engagement. **X** changes the shot, even while paused. **V** lets the Director visit any front again. You can also press **L** from a sector view to follow that battle.
 - **Z** puts the camera above a ship’s deck. Press **C** to change to an exterior chase or press **C** again to return to the deck. **H** hides the interface without changing the playback speed.
 - **K** saves a high-resolution PNG with the interface removed. In cinema, **Shift + R** plays and records up to 60 seconds. Press it again, pause or leave cinema to finish and download. The save icon downloads your last clip again during this session. Recording requires browser support for canvas capture and MediaRecorder. The clip uses the device’s live frame rate up to 30 fps, crops to the picture and saves WebM or MP4. Enable sound before recording for a stereo mix. Only the game canvas and game audio are captured. There is no microphone or screen sharing.
@@ -53,15 +55,15 @@ Use **Edit rosters** for individual ship counts. Changing the mix reassigns stoc
 1. **Muster.** Sol gathers its forces at the blue shipyards. Nidus Expanse assembles the orange fleet. Director visits both systems and follows a real command ship through the jump. Press **M** to see ships in transit, losses, scores and the next waves. **Ride jump** follows a ship crossing the interstellar lane.
 2. **Deploy.** Every departure from a home system ends at its own Centauri gate. Ships in transit cannot fire, take hits or capture territory. A manual order given before arrival sets the destination for the normal-space leg. Captains brake as they reach their battle stations.
 3. **Read the line.** Press **2**. The line bends from Proxima Watch in the north to Farpoint Array in the south. The nine contested sectors span 393,600 units. Each station stays put as the fighting moves. Flashes indicate recent weapon fire. Diamonds show station ownership. The blue and orange strips show local ship counts as a proportion of all ships on station. Click a sector to follow its battle, press **N** for another active fight or click a contact on the radar. Select a stronghold on the bottom strip to look at the station itself. The war keeps running across all three systems.
-4. **Commit a reserve.** Click a faction at the top. Change doctrine, order an early jump, deploy reserves or assign a priority objective. A priority redirects roughly a third of that fleet's wings and leaves screens elsewhere. To send a particular wing, select one of its ships and click **Reinforce**. Choose **Automatic** there to release a pinned wing.
+4. **Commit a reserve.** Click a faction at the top. Change doctrine, launch early to the home fleet’s gate, deploy reserves or assign a priority objective. A priority redirects roughly a third of that fleet's wings and leaves screens elsewhere. To send a particular wing, select one of its ships and click **Reinforce**. Choose **Automatic** there to release a pinned wing.
 5. **Cut supply.** Aster and Thalassa serve Sol. Caelum and Borealis serve Nidus. Holding the station that supplies a flank improves shield and energy recharge there by 20%. Even with Concord and both enemy depots captured, reserves must still sail from their own gate. Watch for detached raiders and incoming escorts high above the ecliptic.
-6. **Win.** Hold your own gate to take Concord, then Concord to capture the far gate. Hold both gates and Concord together for five mission minutes (10 seconds at 30×), or eliminate the opposing force. At 03:00:00 on the mission clock, points decide. Every 30 mission seconds, Concord earns three points and every other site earns one. Surviving ships break a tie.
+6. **Win.** Hold your own gate to take Concord, then Concord to capture the far gate. Hold both gates and Concord together for five mission minutes (10 seconds at 30×), or eliminate the opposing force. At 24:00:00 on the mission clock, points decide. Every 30 mission seconds, Concord earns three points and every other site earns one. Surviving ships break a tie.
 
 The front responds to ships physically present, their remaining hull and shielding, and each side's doctrine. On the local radar and the dispatch preview, **Pressure** shows how much of that combined strength belongs to each side. A group of damaged ships can outnumber the enemy and still lose ground. An incoming wing only exerts pressure after it arrives. A flagship on station increases its fleet’s local pressure by 12%. More flagships in the same sector give the same bonus. Captains cruise between sectors and slow for local combat. Every two simulation seconds, commanders can move some of their uncommitted wings from quiet or secure sectors to threats and openings. A flank can push deep into enemy territory while a depleted center falls back.
 
 For a repeatable matchup, start at 2,048 ships with seed 52814. Watch the default fleets, then restart and set the Terran Aegis doctrine to **Defensive** before the jump. Compare the results in Battle records.
 
-Each reserve wave adds 12% of starting strength, rounded up, and musters at the same home shipyards. Waves arrive at the yards every 85 simulation seconds (42 minutes and 30 seconds on the mission clock), or earlier on command or when the side has no ships left. On final approach a working bay can launch a flight of up to eight fighters. Watch them accelerate in staggered pairs along the deck. For unusually dense carrier rosters the war also caps total fighter launches per side. These additional ships can take the active count above the starting strength.
+Each reserve wave adds 12% of starting strength, rounded up, and musters at the same home shipyards. Waves arrive at the yards every 480 simulation seconds (four mission hours), or earlier on command or when the side has no ships left. On final approach a working bay can launch a flight of up to eight fighters. Watch them accelerate in staggered pairs along the deck. For unusually dense carrier rosters the war also caps total fighter launches per side. These additional ships can take the active count above the starting strength.
 
 ### Dispatch a relief force
 
@@ -97,7 +99,7 @@ Choose an engagement and **Watch from here** to replay the orders in cinema. Sel
 | T                        | Switch war tracers between Adaptive, Sparse and Off                     |
 | P                        | Show frame rate, actual mission speed, ships in view and tracer count   |
 | Space                    | Pause and resume                                                        |
-| J                        | Advance to contact during the opening of a war                          |
+| J                        | Start or cancel the time lapse to first contact                          |
 | F, V                     | Fleet view or Director                                                  |
 | C, Z                     | Chase or ride the deck of a selected ship or camera subject             |
 | L, X                     | Toggle cinema or cut to another shot                                    |
@@ -118,7 +120,7 @@ Use **Flight** on a fighter to select up to eight pilots for a single move, hold
 
 Touch controls include orbit, pinch zoom, camera buttons, the war map and tap-to-order movement or targeting. Tap or move the pointer to reveal the return control in cinema mode. The keyboard shortcut V always selects Director. D also selects Director when the camera is outside free flight.
 
-One simulation second represents 30 seconds on the mission clock. The selector targets 1×, 10×, 15×, 30×, 60×, 120× or 240× mission speed. At 30×, the simulation targets one simulation second per real second. A full war can last up to 01:45:00 on that clock. Slow down during close passes with the playback selector. If the device cannot keep up, the simulation takes longer to play through.
+One simulation second represents 30 seconds on the mission clock. The selector targets 1×, 10×, 15×, 30×, 60×, 120× or 240× mission speed. At 30×, the simulation targets one simulation second per real second. A full war can last up to 24:00:00 on the mission clock, or 48 minutes at 30×. Slow down during close passes with the playback selector. If the device cannot keep up, the simulation takes longer to play through.
 
 ## Build and fly a ship
 
@@ -150,19 +152,19 @@ Settings provide separate master, engine and travel, combat, score and interface
 
 ## Skirmishes, saves and replays
 
-Six standalone encounters cover elimination, flagship hunting and conquest. **The long siege** has 21 local strongholds on three fronts. Jump to a controlled site after a two-second charge. A jump costs 35 energy and has a 15-second cooldown. Loss of drives, power or the destination interrupts it. In Conquest, reach 850 points or eliminate the enemy. **Grand armada** starts 1,024 ships in one sector.
+Six standalone encounters cover elimination, flagship hunting and conquest. **The long siege** has 21 local strongholds on three fronts. Select a group and press **Sail** to send it to a friendly stronghold with normal engines. Ships can fight along the route. Losing drives, power or the destination cancels the order. Reinforcements enter at their own rear edge. In Conquest, reach 850 points or eliminate the enemy. **Grand armada** starts 1,024 ships in one sector.
 
 Use **Battle menu → Save battle**. Resume opens a paused match. One manual snapshot, saved designs, fleet setups, asset replacements, settings and up to 20 completed results live in the browser profile. Large war snapshots use IndexedDB with typed arrays and the pending shot queue. **Battle records** replays the seed and orders. Issue a different order to take over. Use the same browser profile and origin between sessions. Local file storage rules vary by browser.
 
-Saved v0.2 through v0.5 wars can resume. Old wings take up new ranks as play continues. The timeline begins at the point you resume. Legacy matches cannot rewind because the older movement rules differ. Replaying a seed uses the current combat rules and can produce a different result from a previous version. The original Voidfront save format is separate.
+Saved wars from v0.2 through v0.6.0 can resume. In-progress v0.6.0 voyages keep their coordinates and adopt the new speed limits. The timeline begins at the point you resume. Legacy matches cannot rewind because the older movement rules differ. Replaying a seed uses the current combat rules and can produce a different result from a previous version. The original Voidfront save format is separate.
 
 ## Performance
 
-A 20 Hz war simulation with a Rust kernel compiled to WebAssembly tracks each ship's 3D position and velocity, wing, flight leader, launch deck, targeting, damage, drives, module health and weapon schedule. Spatial indexing bounds the target search. In large battles the browser can draw and respond to input between groups of ships. When the display is slow, the game also works through elapsed simulation time between frames. Pausing or changing speed clears the backlog after any tick already in progress. Advancing to first contact runs every physics tick independently of the display frame rate. Skirmishes use a separate 60 Hz simulation with swept projectile checks and direct hull contact. The two modes share the camera, materials, audio, editor and WebGL renderer.
+A 20 Hz war simulation with a Rust kernel compiled to WebAssembly tracks each ship's 3D position and velocity, wing, flight leader, launch deck, targeting, damage, drives, module health and weapon schedule. Spatial indexing bounds the target search. In large battles the browser can draw and respond to input between groups of ships. When the display is slow, the game also works through elapsed simulation time between frames. Pausing or changing speed clears the backlog after any tick already in progress. In open space, crews adjust their course twice a second while all positions advance at 20 Hz. Proximity, orders and damage restore tactical steering. The time lapse to first contact runs the same simulation independently of the display frame rate. Skirmishes use a separate 60 Hz simulation with swept projectile checks and direct hull contact. The two modes share the camera, materials, audio, editor and WebGL renderer.
 
 Nearby ships use instanced 3D models. Middle distances use simpler hulls. Very distant ships use individual lights, with stable distance and density sampling to limit overdraw in close shots. Salvos, debris and effects have independent rendering budgets. These choices keep drawing cost bounded while the simulation resolves all ships and impacts. Solar distances, velocities, sizes and jump routes are compressed for play.
 
-**Tracer density** only affects presentation. At close range, the renderer shows at most one projectile per side in each screen tile, with priority for the selected or followed ship. Sparse uses larger tiles and samples fewer rounds. Trails shorten as shells pass the camera. The system view suppresses gun tracers. Adaptive adds a drive plume to a sample of the moving wings so you can see their headings. Turning tracers off still lets you see shield hits, fires and explosions.
+**Tracer density** only affects presentation. At close range, the renderer shows at most one projectile per side in each screen tile, with priority for the selected or followed ship. Sparse uses larger tiles and samples fewer rounds. Trails shorten as shells pass the camera. The system view suppresses gun tracers. The system view shows small position lights on a sample of wings. Turning tracers off still lets you see shield hits, fires and explosions.
 
 Press **P** or turn on **Settings → Performance meter** to check speed on your device. The meter counts animation frames, actual mission seconds per second and individual ships in the camera frustum. Overlapping vessels can occlude one another.
 
@@ -183,7 +185,7 @@ npm run format:check
 CHROME_BIN=/usr/bin/chromium npm run test:browser
 CHROME_BIN=/usr/bin/chromium npm run test:scale
 npm run measure:spacing -- 16384
-BENCHMARK_JSON=run.json npm run benchmark -- 250000 360
+BENCHMARK_JSON=run.json npm run benchmark -- 250000 2880
 npm start
 ```
 

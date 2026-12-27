@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { contact, waitFor } from './voyage.js'
 import { PerspectiveCamera } from 'three'
 import { War } from '../src/simulation/war.js'
 import {
@@ -28,31 +29,47 @@ test('both forces exchange fire across nine separate sectors, counterattack and 
   assert.ok(2 * gateX > 1000 * w.templates[0].range)
   assert.ok(range < 3072 && 2 * gateX > 250 * range)
   assert.ok(line.at(-1).y - line[0].y > 393000)
-  advance(w, 117)
-  for (const n of line) {
-    assert.ok(n.firing.every(Boolean), n.name + ' has fire from both factions')
-    assert.ok(n.presence.every(Boolean), n.name + ' has both fleets present')
-    assert.ok(activeFronts(w).includes(n.id))
-  }
-  advance(w, 125)
-  const forward = line.map((n) => n.line - n.x)
-  // A contested line should bend both ways without racing away from
-  // unbroken formations in the first 37 seconds of the engagement.
-  assert.ok(forward.some((d) => d > 1250) && forward.some((d) => d < -1250))
-  assert.ok(forward.every((d) => Math.abs(d) < 4800))
-  const directions = line.map((n) => Math.sign(n.velocity))
-  const reversed = new Set()
-  while (!w.result && w.tick < 60 * 255) {
+  contact(w)
+  const reached = new Set(),
+    exchanged = new Set(),
+    attacked = new Set()
+  const directions = new Map(),
+    reversed = new Set()
+  let together = 0
+  while (!w.result) {
     w.step()
-    if (w.tick % 12 === 0)
-      line.forEach((n, i) => {
-        assert.ok(Math.abs(n.line - n.x) <= maxPush)
-        if (directions[i] * n.velocity < -60) reversed.add(n.id)
-      })
+    if (w.tick % 12 !== 0) continue
+    const active = activeFronts(w)
+    let battles = 0
+    for (const n of line) {
+      assert.ok(Math.abs(n.line - n.x) <= maxPush)
+      if (n.presence.every(Boolean)) reached.add(n.id)
+      if (n.presence.every(Boolean) && n.firing.every(Boolean)) {
+        assert.ok(active.includes(n.id))
+        exchanged.add(n.id)
+        battles++
+      }
+      if (n.first >= 0 && w.tick - n.first < 37 * 60)
+        assert.ok(Math.abs(n.line - n.x) < 2000, 'a fresh line cannot run away from its capitals')
+      if (Math.abs(n.line - n.x) > 1250) attacked.add(Math.sign(n.line - n.x))
+      if (Math.abs(n.velocity) < 25) continue
+      const sign = Math.sign(n.velocity)
+      if (directions.get(n.id) === -sign) reversed.add(n.id)
+      directions.set(n.id, sign)
+    }
+    together = Math.max(together, battles)
   }
+  assert.deepEqual(reached, new Set(frontOrder))
+  assert.deepEqual(exchanged, new Set(frontOrder))
+  assert.ok(together >= 3, 'multiple simultaneous engagements in a small fleet')
+  assert.deepEqual(attacked, new Set([-1, 1]))
   assert.ok(reversed.size >= 3)
   assert.ok(w.transfers.every((n) => n > 20))
-  for (const id of depots) assert.ok(w.nodes[id].volleys > 0, w.nodes[id].name + ' was raided')
+  for (const bank of [depots.slice(0, 2), depots.slice(2)])
+    assert.ok(
+      bank.some((id) => w.nodes[id].volleys > 0),
+      'both rear lines saw real raids',
+    )
 })
 
 test('altitude separates depot actions from ecliptic battles and targeting spans the map corners', () => {
@@ -152,8 +169,8 @@ test('a reserve can only jump to its own entry gate regardless of territorial co
       const target = w.nodes[side * 2]
       const { x, y, z, system } = check.a
       assert.equal(system[i], 1)
-      assert.ok(Math.abs(x[i] - target.x) < 4200)
-      assert.ok(Math.hypot(y[i], z[i]) < check.gateRadius[side] * 0.59)
+      assert.equal(x[i], target.x)
+      assert.ok(Math.hypot(y[i], z[i]) + check.a.r[i] < check.gateRadius[side] * 0.55)
       assert.ok(Math.abs(x[i] - depot.x) > 80000)
       assert.ok(Math.abs(x[i] - goal.x) > 230000)
     }
@@ -176,7 +193,7 @@ test('legacy saves retain ship state and orders when the wings disperse on the n
   assert.equal(w.nodes.length, 15)
   assert.equal(w.tick, original.tick)
   assert.ok(w.span > gateX)
-  advance(w, 113)
+  waitFor(w, () => w.nodes.filter((n) => n.first >= 0).length > 4)
   assert.ok(w.nodes.filter((n) => n.first >= 0).length > 4)
   assert.deepEqual(w.nodes, copy(w).nodes)
 })

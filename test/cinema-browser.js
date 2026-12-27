@@ -88,13 +88,18 @@ try {
   await p.waitForSelector('#time')
   await click('contact')
   await p.waitForFunction(() => document.querySelector('[data-act=contact]')?.hidden, {
-    timeout: 100000,
+    timeout: 210000,
   })
   await p.keyboard.press('l')
   await p.waitForSelector('#film-clock')
-  await p.waitForFunction(() => document.getElementById('film-clock')?.textContent > '00:50:07', {
-    timeout: 180000,
-  })
+  const atContact = await text('#film-clock')
+  await p.waitForFunction(
+    (clock) => document.getElementById('film-clock')?.textContent > clock,
+    {
+      timeout: 180000,
+    },
+    atContact,
+  )
   await capture('cinema-front')
   const fight = await pixels()
   assert.ok(fight.visible > 14, 'No combat visible')

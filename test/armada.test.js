@@ -180,7 +180,7 @@ test('retasking and early launch cannot bypass either gate or cross space in one
   const w = new War(campaign(2048)),
     a = w.a
   w.command({ kind: 'jumpNow', side: 0 })
-  advance(w, 16)
+  advance(w, 44)
   const first = w.n
   for (const side of [0, 1]) {
     w.command({ kind: 'reserve', side })
@@ -194,7 +194,7 @@ test('retasking and early launch cannot bypass either gate or cross space in one
     z = a.z.slice(0, end)
   const flagDistance = []
   while (w.tick < 60 * 77) {
-    if (w.tick === 60 * 35) {
+    if (w.tick === 60 * 57) {
       // Even a direct order on a far gate starts a long normal-space leg.
       for (const side of [0, 1]) {
         const gate = w.nodes[2 - 2 * side]
@@ -206,13 +206,16 @@ test('retasking and early launch cannot bypass either gate or cross space in one
       const side = a.side[i]
       if (a.phase[i] === DROP) {
         assert.equal(a.system[i], 1)
-        assert.ok(Math.abs(a.x[i] - (side ? gateX : -gateX)) < 4800)
+        const plane = side ? gateX : -gateX
+        if (!(phases[i] & (1 << DROP))) assert.equal(a.x[i], plane)
+        assert.ok(Math.abs(a.x[i] - plane) < 40)
+        assert.ok(Math.hypot(a.y[i], a.z[i]) + a.r[i] < 0.55 * w.gateRadius[side])
       }
-      if (phases[i] & (1 << LIVE)) {
-        assert.equal(a.phase[i], LIVE)
+      if (phases[i] & ((1 << DROP) | (1 << LIVE))) {
+        assert.ok(a.phase[i] === LIVE || a.phase[i] === DROP)
         assert.equal(a.system[i], 1)
         const dist2 = (a.x[i] - x[i]) ** 2 + (a.y[i] - y[i]) ** 2 + (a.z[i] - z[i]) ** 2
-        assert.ok(dist2 < ((cruiseSpeed * 1.15) / 20) ** 2, 'normal-space speed exceeded')
+        assert.ok(dist2 < (cruiseSpeed / 20 + 0.03) ** 2, 'normal-space speed exceeded')
       }
       phases[i] |= 1 << a.phase[i]
       x[i] = a.x[i]
@@ -222,7 +225,9 @@ test('retasking and early launch cannot bypass either gate or cross space in one
     if (w.tick % 300 === 0) flagDistance.push(distance(a, ...w.flag))
   }
   assert.ok(phases.subarray(first).every((v) => v === 31))
-  assert.ok(flagDistance[0] > 450000 && flagDistance.at(-1) < 160000)
+  assert.ok(flagDistance[0] > flagDistance.at(-1))
+  assert.ok(flagDistance.at(-1) > 2 * (gateX - 77 * cruiseSpeed))
+  assert.ok(cruiseSpeed <= 220, 'no high-speed second leg')
   assert.equal(w.contact, -1)
   assert.deepEqual(w.damage, [0, 0])
 })
@@ -286,9 +291,18 @@ test('ordering part of a flight leaves a free pilot leading the others', () => {
 test('a carrier rolls a flight off its own deck, including after a mid-launch save', () => {
   const w = new War(campaign(2048)),
     a = w.a
-  while (w.n === 2048 && w.tick < 80 * 60) w.step()
-  const lead = 2048,
-    parent = a.hangar[lead] - 1
+  let lead = -1
+  while (lead < 0 && w.tick < 60 * 1450) {
+    const before = w.n
+    w.step()
+    for (let i = before; i < w.n; i++)
+      if (a.hangar[i]) {
+        lead = i
+        break
+      }
+  }
+  assert.ok(lead >= 2048)
+  const parent = a.hangar[lead] - 1
   assert.ok(parent >= 0)
   const ids = flightMembers(w, lead)
   assert.equal(ids.length, 8)
@@ -314,7 +328,7 @@ test('a carrier rolls a flight off its own deck, including after a mid-launch sa
 
 test('the open crossing preserves single-ship steering and responds to a nearby interceptor', () => {
   const convoy = new War(campaign(2048))
-  advance(convoy, 36)
+  advance(convoy, 56)
   const a = convoy.a
   const fighter = flightSubject(convoy, 0)
   const hostile = flightSubject(convoy, 1)

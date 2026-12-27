@@ -43,7 +43,7 @@ macro_rules! columns {
 
 columns! {
     f32 => [x,y,z,vx,vy,vz,dx,dy,dz,startX,startY,startZ,slotX,slotY,slotZ,rallyX,rallyY,rallyZ,speed,r,hull,shield,damage,energy],
-    u8 => [side,kind,phase,system,gun,order,focus,initialized,escort,file],
+    u8 => [side,kind,phase,system,gun,order,focus,initialized,escort,file,coast],
     u16 => [kills],
     i32 => [wing,group,target,ready,reload,leave,enter,fireAt,hitAt,origin,serial,nextBay,struckBy,flight,lead,hangar]
 }
@@ -225,7 +225,9 @@ pub extern "C" fn begin(
 }
 #[no_mangle]
 pub extern "C" fn steer(w: &mut World, i: usize, scan: bool) -> u32 {
-    w.fly(i, scan);
+    if !w.crossing(i, scan, false) {
+        w.fly(i, scan);
+    }
     w.seed
 }
 #[no_mangle]

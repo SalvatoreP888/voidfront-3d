@@ -1,4 +1,4 @@
-import { frontNames } from './simulation/theater.js'
+import { frontNames, departureSequence } from './simulation/theater.js'
 import { factions, teams } from './catalog.js'
 import { button, tool, time, esc } from './interface.js'
 
@@ -29,6 +29,7 @@ const captioned = new Set([
   'Departure',
   'Counterpart',
   'Arrival',
+  'Approach',
   'Engagement',
   'Broadside',
   'Raid',
@@ -69,7 +70,7 @@ export function stamp(view, b) {
   }
   const selector = document.querySelector('[data-key=filmFront]')
   const cut = document.querySelector('.film-controls [data-act=cut]')
-  cut.hidden = b.contact < 0 && b.tick < b.a.enter[b.flag[0]] + 593
+  cut.hidden = b.contact < 0 && b.tick < b.a.enter[b.flag[0]] + 60 * departureSequence
   selector.hidden = b.contact < 0
   if (!selector.hidden && document.activeElement !== selector) {
     const current = view.mode === 'Director' ? view.pinnedFront : -2
