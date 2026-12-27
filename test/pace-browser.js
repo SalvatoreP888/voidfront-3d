@@ -95,7 +95,7 @@ try {
   })
   console.log('Mission seconds', observed)
   const { start, stepped, frozen, interrupt, held, slow } = observed
-  assert.ok(start > 560)
+  assert.ok(start > 2400)
   assert.equal(stepped - start, 6, '30× for 211 ms should complete four ticks')
   assert.equal(frozen, stepped)
   assert.ok(interrupt - stepped >= 1 && interrupt - stepped <= 2, 'finish the current tick only')

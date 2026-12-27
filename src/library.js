@@ -1,6 +1,6 @@
 import { assetsReady, bytes, catalog, custom, models, replaceAsset, url } from './assets.js'
 import { button, choose, esc, primary } from './interface.js'
-import { classes } from './catalog.js'
+import { classes, titles, hiveTitles } from './catalog.js'
 import { clearChart } from './theater-ui.js'
 import {
   colors,
@@ -40,8 +40,14 @@ const sources = [
   ['Sci-Fi Sounds · Kenney', 'https://opengameart.org/content/sci-fi-sounds'],
 ]
 function assetName(key) {
+  // Use the names from the register, even for classes sharing a kit
+  // with a different faction. The file and all affected slots appear below.
+  const terran = catalog.hulls.Aegis.indexOf(key)
+  if (terran >= 0) return titles[terran] + ' · Terran ' + classes[terran]
+  const hive = catalog.hulls.Hive.indexOf(key)
+  if (hive >= 0) return hiveTitles[hive] + ' · Xenohive ' + classes[hive]
   const [name, n] = key.split('-')
-  const prefix = { scout: 'Kenney', hive: 'Xenohive', lens: 'Veyra', aegis: 'Terran' }[name]
+  const prefix = { scout: 'Kenney', lens: 'Veyra' }[name]
   return prefix
     ? prefix + ' · ' + (name === 'scout' ? 'Scout ' + n : classes[n])
     : key[0].toUpperCase() + key.slice(1)
@@ -113,7 +119,7 @@ export function assetLibrary({ modal, toast, view, audio }) {
       <div class="row assetactions">${active ? '' : primary('assets-replace', 'Replace', 'plus')}${button('assets-download', 'Save copy', 'save')}${mod && !active ? button('assets-reset', 'Reset', 'replay') : ''}</div>
       <p>${active ? 'Changes stay in this browser.' : 'Drop a file up to 8 MB on the preview. Changes stay in this browser.'}</p>
       <div class="credits">Free pack · <a href="${link}" target="_blank" rel="noopener">${source}</a> · ${group === 1 ? '<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>' : 'CC0'}
-      ${modelSlot ? '<br>Scout, gate and asteroid models use Space Kit. Other hulls and the station are original.' : ''}</div></section>`,
+      ${modelSlot ? '<br>The Kite, Strix, other Scouts, gate and asteroid models use Space Kit. Other hulls and the station are original.' : ''}</div></section>`,
     )
     const area = document.querySelector('dialog .assets .showcase')
     area.ondragover = (event) => {

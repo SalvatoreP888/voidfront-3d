@@ -336,17 +336,27 @@ try {
   await capture('mass-deploy')
   await click('contact')
   await p.waitForFunction(() => document.querySelector('[data-act=contact]')?.hidden, {
-    timeout: 150000,
+    timeout: 240000,
   })
+  // Wait for the actual last arrival, even when a software GPU is slow.
+  // The first wave has already departed at contact on this seed.
+  await select('speed', 120)
+  await p.waitForFunction(
+    () => {
+      const count = (id) => Number(document.getElementById(id).textContent.replaceAll(',', ''))
+      return count('sys1') > 110000 && count('sys1') === count('fleet0') + count('fleet1')
+    },
+    { timeout: 240000 },
+  )
   await click('pause')
   const peak = await number('#sys1')
-  assert.ok(peak > 99000, 'Expected a real mass convergence in Alpha Centauri')
+  assert.ok(peak > 110000, 'Expected a real mass convergence in Alpha Centauri')
   assert.equal(peak, (await number('#fleet0')) + (await number('#fleet1')))
   await capture('mass-front')
   await click('pause')
   await p.waitForFunction(
     () => Number(document.querySelector('#fleet1').textContent.replaceAll(',', '')) < 49000,
-    { timeout: 96000 },
+    { timeout: 240000 },
   )
   await capture('mass-fire')
   await click('pause')

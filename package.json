@@ -1,14 +1,15 @@
 {
   "name": "voidfront-2",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "node build.js",
     "start": "node build.js --serve",
     "test": "node --test test/*.test.js",
-    "test:browser": "npm run build && node test/browser.js && node test/workshop-browser.js && node test/war-browser.js && node test/offline-browser.js && node test/cinema-browser.js && node test/command-browser.js && node test/ending-browser.js && node test/clip-browser.js && node test/pace-browser.js && node test/touch-browser.js && NO_WEBGL=1 node test/touch-browser.js",
+    "test:browser": "npm run build && node test/browser.js && node test/workshop-browser.js && node test/war-browser.js && node test/offline-browser.js && node test/cinema-browser.js && node test/flight-browser.js && node test/command-browser.js && node test/ending-browser.js && node test/clip-browser.js && node test/pace-browser.js && node test/touch-browser.js && NO_WEBGL=1 node test/touch-browser.js",
     "build:models": "node tools/ships.mjs",
+    "export:ships": "node tools/fleet-pack.mjs",
     "build:worlds": "node tools/worlds.mjs",
     "benchmark": "node tools/benchmark.js",
     "measure:spacing": "node tools/spacing.mjs",

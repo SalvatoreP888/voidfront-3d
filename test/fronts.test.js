@@ -23,26 +23,26 @@ test('both forces exchange fire across nine separate sectors, counterattack and 
   const w = new War(campaign(2048))
   const line = frontOrder.map((id) => w.nodes[id])
   const range = Math.max(...w.templates.map((d) => d.range))
-  // The gates are still over two hundred fighter ranges apart. Capital
+  // The gates are still over a thousand fighter ranges apart. Capital
   // railguns outrange the screen, but stay within one targeting grid cell.
-  assert.ok(2 * gateX > 200 * w.templates[0].range)
-  assert.ok(range < 2048 && 2 * gateX > 140 * range)
-  assert.ok(line.at(-1).y - line[0].y > 196000)
-  advance(w, 32)
+  assert.ok(2 * gateX > 1000 * w.templates[0].range)
+  assert.ok(range < 3072 && 2 * gateX > 250 * range)
+  assert.ok(line.at(-1).y - line[0].y > 393000)
+  advance(w, 117)
   for (const n of line) {
     assert.ok(n.firing.every(Boolean), n.name + ' has fire from both factions')
     assert.ok(n.presence.every(Boolean), n.name + ' has both fleets present')
     assert.ok(activeFronts(w).includes(n.id))
   }
-  advance(w, 40)
+  advance(w, 125)
   const forward = line.map((n) => n.line - n.x)
   // A contested line should bend both ways without racing away from
-  // unbroken formations in the first 18 seconds of the engagement.
+  // unbroken formations in the first 37 seconds of the engagement.
   assert.ok(forward.some((d) => d > 1250) && forward.some((d) => d < -1250))
   assert.ok(forward.every((d) => Math.abs(d) < 4800))
   const directions = line.map((n) => Math.sign(n.velocity))
   const reversed = new Set()
-  while (!w.result && w.tick < 60 * 120) {
+  while (!w.result && w.tick < 60 * 255) {
     w.step()
     if (w.tick % 12 === 0)
       line.forEach((n, i) => {
@@ -132,7 +132,7 @@ test('a large manual move near the system boundary creates unique slots on multi
   assert.ok(w.ids(1).every((i) => a.order[i] === 0))
 })
 
-test('a flank reserve can only jump forward while its home gate and depot are held', () => {
+test('a reserve can only jump to its own entry gate regardless of territorial control', () => {
   for (const side of [0, 1]) {
     const w = new War(campaign(2048))
     const start = w.n
@@ -147,11 +147,15 @@ test('a flank reserve can only jump forward while its home gate and depot are he
     for (const lost of [-1, side * 2, depot.id]) {
       const check = copy(w)
       if (lost !== -1) check.nodes[lost].owner = 0
+      check.nodes[1].owner = side * 2 - 1
       check.journey(i)
-      const target = lost === -1 ? depot : w.nodes[side * 2]
+      const target = w.nodes[side * 2]
       const { x, y, z, system } = check.a
       assert.equal(system[i], 1)
-      assert.ok(Math.hypot(x[i] - target.x, y[i] - target.y, z[i] - target.z) < 5200)
+      assert.ok(Math.abs(x[i] - target.x) < 4200)
+      assert.ok(Math.hypot(y[i], z[i]) < check.gateRadius[side] * 0.59)
+      assert.ok(Math.abs(x[i] - depot.x) > 80000)
+      assert.ok(Math.abs(x[i] - goal.x) > 230000)
     }
   }
 })
@@ -172,7 +176,7 @@ test('legacy saves retain ship state and orders when the wings disperse on the n
   assert.equal(w.nodes.length, 15)
   assert.equal(w.tick, original.tick)
   assert.ok(w.span > gateX)
-  advance(w, 35)
+  advance(w, 113)
   assert.ok(w.nodes.filter((n) => n.first >= 0).length > 4)
   assert.deepEqual(w.nodes, copy(w).nodes)
 })

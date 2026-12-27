@@ -1,5 +1,7 @@
 import './style.css'
 import './war.css'
+import './shipwatch.css'
+import { observer, register, shipCamera, travelLabel, updateObserver } from './shipwatch.js'
 import './cinema.css'
 import './command.css'
 import { planner } from './command.js'
@@ -8,11 +10,21 @@ import { replayStep } from './simulation/journal.js'
 import { activeFronts } from './simulation/fronts.js'
 import { closingShot } from './render/director.js'
 import { cinemaPanel, epiloguePanel, stamp } from './cinema.js'
-import { War } from './simulation/war.js'
+import { War, flightVersion } from './simulation/war.js'
 import { radar, selectContact } from './front-map.js'
-import { armada, campaign, scales, systemNames, frontNames } from './simulation/theater.js'
+import {
+  resizeFleet,
+  setFleetMix,
+  campaign,
+  scales,
+  systemNames,
+  frontNames,
+  warDuration,
+  waveInterval,
+} from './simulation/theater.js'
 import {
   briefing,
+  shipTotals,
   battlePlan,
   renderChart,
   clearChart,
@@ -23,6 +35,7 @@ import {
   warMap,
 } from './theater-ui.js'
 import { shipAt, live } from './render/camera.js'
+import { flightOrders } from './render/flights.js'
 import { persist, retrieve } from './storage.js'
 import { ClipRecorder } from './clip.js'
 import { Sound, channels } from './audio.js'
@@ -182,7 +195,7 @@ function home() {
  <nav>${primary('campaign', 'Three-system war', 'battle')}
  ${save ? button('resume', 'Resume battle', 'play') : ''}
  ${button('stage', 'Skirmishes', 'focus')}${button('studio', 'Fleet studio', 'fleet')}${button('yard', 'Shipyard', 'yard')}${button('records', 'Battle records', 'log')}${button('settings', 'Settings', 'settings')}</nav></section>
- <footer class="homefoot">${tool('sound', audio.enabled ? 'Mute' : 'Enable audio', audio.enabled ? 'sound' : 'mute')}${tool('full', 'Fullscreen')}${button('help', 'Field guide', 'help', 'quiet')}${button('assets', 'Asset library', 'yard', 'quiet')}<span class="grow"></span><span class="ver">${stripe} V 0.5.0</span></footer>`
+ <footer class="homefoot">${tool('sound', audio.enabled ? 'Mute' : 'Enable audio', audio.enabled ? 'sound' : 'mute')}${tool('full', 'Fullscreen')}${button('help', 'Field guide', 'help', 'quiet')}${button('assets', 'Asset library', 'yard', 'quiet')}<span class="grow"></span><span class="ver">${stripe} V 0.6.0</span></footer>`
   const sparks = $('.embers')
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
     for (let i = 0; i < 27; i++) {
@@ -246,7 +259,7 @@ function studio() {
  ${choose('Victory condition', 'mode', modes, config.mode)}<p>${['Eliminate every hostile vessel.', 'Hold the three fronts. Reach 850 points or destroy the opposing fleet.', 'Destroy the most valuable ship in the enemy starting fleet.', 'Muster at Sol and Nidus. Hold both gates and Concord, win on orbital control or destroy the enemy fleet.'][config.mode]}</p>
  ${config.mode === 3 ? button('warSetup', 'War overview', 'focus') : choose('Star system', 'map', systemNames, config.map)}
  ${choose(sideLabel(side) + ' reinforcement waves', 'waves', ['None', '1 wave', '2 waves', '3 waves'], f.waves)}
- ${seedField()}<small>Up to ${config.mode === 3 ? '125,000' : '512'} starting ships per fleet. Waves deploy every 30 simulation seconds.</small>
+ ${seedField()}<small>Up to ${config.mode === 3 ? '125,000' : '512'} starting ships per fleet. Waves deploy every ${config.mode === 3 ? waveInterval : 30} simulation seconds.</small>
  ${primary('launch', 'Launch battle', 'play')}</div>
  </section>`
   rows.forEach(({ bp }, i) => preview($('#ship' + i), bp))
@@ -329,17 +342,19 @@ function settings() {
 function help() {
   modal(
     'Field guide',
-    `<h3>Three-system war</h3><p>Sol and Nidus assemble their fleets and enter Alpha Centauri from opposite gates. Nine sectors form a moving front. Wings cruise between them, slow down for battle and call for reinforcements. A stronger line pushes the enemy away from a relay. Watch for raids on the four high-orbit supply stations. When your gate and a station on a flank are secure, reinforcements can jump straight to that station.</p>
- <h3>Taking territory</h3><p>Hold your gate to capture Concord and hold Concord to take the far gate. This supply line brings reserves closer. Hold both gates and Concord together for five mission minutes (10 seconds at 30×), eliminate the enemy, or lead on points at 01:45:00 on the war clock. Every 30 mission seconds, Concord earns three points and each gate, relay and supply station earns one.</p>
+    `<h3>Three-system war</h3><p>Sol and Nidus assemble their fleets and enter Alpha Centauri from opposite gates. Nine sectors form a moving front. Wings cruise between them, slow down for battle and call for reinforcements. A stronger line pushes the enemy away from a relay. Watch for raids on the four high-orbit supply stations. Every wave must cross its own gate. After emergence, even flagship groups and reinforcements travel under normal power. A friendly depot boosts shield and energy recharge on that flank by 20%.</p>
+ <h3>Fleet mix</h3><p>Choose each side on the briefing. Fighter swarm sends the most pilots into the first exchange. Choose Carrier groups to launch more flights on the approach. Battle line brings more cruisers and battleships for sustained broadsides. Combined arms is the default. Equal numbers can have very different firepower. Edit rosters lets you set individual counts. Changing the stock mix leaves your custom designs aboard.</p>
+ <h3>Taking territory</h3><p>Hold your gate to capture Concord and hold Concord to take the far gate. Hold both gates and Concord together for five mission minutes (10 seconds at 30×), eliminate the enemy, or lead on points at ${time(warDuration * 60)} on the war clock. Every 30 mission seconds, Concord earns three points and each gate, relay and supply station earns one.</p>
+ <h3>Ship cameras</h3><p>Press 4 to browse both fleets and ride with a living ship of any class. Press U to cycle through flagships. A flagship on station boosts its side’s line pressure in that sector by 12%. The radar marks this bonus with a flag next to the pressure percentage. Multiple flagships give the same bonus. Press I to follow a fighter flight. Press it again to switch sides. Each flight forms up around its leader and takes turns making attack runs. If the leader falls, a wingman takes over. Press V for the Director.</p>
  <h3>Follow the fighting</h3><p>Press N for the next active battle, or click a contact on the radar. Press 2 to see the whole battlefield and select a sector. C follows a ship in that fight. Blue and orange counts show ships on station. The pressure percentages on the radar account for remaining hull, shields, distance from the line and doctrine. The line takes time to respond. Arrows on the war map show which side is advancing. M opens the full map. T cycles adaptive, sparse and disabled weapon trails in wars. R hides the radar.</p>
- <h3>Cinema</h3><p>Press L or select Watch in cinema on the war briefing. The Director follows the invasion from Earth orbit through the jump, then chooses a firing ship and its opponent at each cut. Move the pointer or tap for playback controls. Dynamic speed slows down for close passes and speeds up in transit. Steady speed holds 30×. Space pauses, and Escape or L returns to your current battle speed. Reduced camera effects disable speed changes and bank. Once fighting starts, choose a sector to keep the Director there, press N for the next battle or V to include every front. X changes the angle. Press K for a clean PNG, including when paused.</p>
+ <h3>Cinema</h3><p>Press L or select Watch in cinema on the war briefing. The Director follows the invasion from Earth orbit through the jump, then chooses a firing ship and its opponent at each cut. Move the pointer or tap for playback controls. Dynamic speed slows down for close passes and speeds up in transit. Steady speed holds 30×. Space pauses, and Escape or L returns to your current battle speed. Reduced camera effects disable speed changes and bank. Once fighting starts, choose a sector to keep the Director there, press N for the next battle or V to include every front. X changes the angle during the crossing and in battle. Press K for a clean PNG, including when paused.</p>
  <h3>Record a clip</h3><p>In cinema on a supported browser, press Shift + R to play and start a recording. Press it again to save. Clips include the game sound if enabled when you start. The picture is clean of controls and labels. Pausing, leaving cinema or reaching 60 seconds also saves the clip. Use the save icon in cinema to download the last clip again. Recording runs at your device’s speed.</p>
  <h3>Command map · B</h3><p>Drag from one station to another or choose an origin and target from the lists. Commit whole wings along a direct route or send them above or below the front. The map estimates arrival on the mission clock. Join front returns control to the fleet on arrival. Hold station keeps the wings there until released. Send &amp; follow rides with the lead ship.</p>
- <h3>Battle timeline · Y</h3><p>Choose an event or drag the time slider to review the front and surviving fleets. Tap a sector or use the list to focus the replay there. Watch from here replays the original orders through the Director. Take command rewinds to a paused fleet view and discards later orders. Save first to keep a separate copy.</p>
+ <h3>Battle timeline · Y</h3><p>Choose an event or drag the time slider to review the front and surviving fleets. Tap a sector or use the list to focus the replay there. Watch from here replays the original orders through the Director. Events with a play icon let you watch a torpedo run or a flagship’s last stand from the lead-up to the hit. You can also select a lost flagship in the Fleet register. Take command rewinds to a paused fleet view and discards later orders. Save first to keep a separate copy.</p>
  <h3>Choose your view</h3><p>Use 1, 2, 3 for Sol, Alpha Centauri and Nidus. While ships are in transit, choose Ride jump to travel with one. Select a stronghold to center the camera there. Drag to orbit, right-drag or Shift-drag to pan, and scroll or pinch to zoom. After dragging, use WASD to move and Q or E to change altitude. Double-click a ship to follow it, or press C for a chase view. Press C again to look over the deck, or use Z to go straight there. Press G for labels. In Fleet view, select a planet or press O to enter orbit. Press F to return. Director follows the opening jump, then switches between combat and wide views.</p>
  <h3>Skirmishes</h3><p>Watch two autonomous fleets fight, or command either side. Use Fleet studio for custom lineups and Shipyard to fit components around the bridge. In the 3D editor, drag to orbit and click to fit a part. Fit hull uses that model in flight. Export GLB saves an editable 3D file.</p>
  <h3>Control time and view</h3><p>Space pauses. 30× targets 30 mission seconds per real second. Press P for measured frame rate, actual mission speed and ships in view. Press F for fleet view, V for Director, L for cinema, H for a clean view with no overlays, or press J to advance to first fire in a war. On touch screens use the zoom buttons or pinch.</p>
- <h3>Command</h3><p>Click a ship to inspect it. Shift-click to select more on that side. Choose Move, adjust the altitude slider and click a destination in space. The vertical line previews the climb or descent. Target lets you focus fire on an enemy. Right-click also sends an order. Auto releases your orders. Reinforce sends the whole wing to defend a site. Choose Automatic there to return it to the moving front. Fleet orders let you direct about a third of your wings to a priority objective, change doctrine and deploy reserves.</p>
+ <h3>Command</h3><p>Click a ship to inspect it. Select a fighter and choose Flight or press Shift + I to command its flight. Wing selects the whole formation. Shift-click to select more on that side. Choose Move, adjust the altitude slider and click a destination in space. The vertical line previews the climb or descent. Target lets you focus fire on an enemy. Right-click also sends an order. Auto releases your orders. Reinforce sends the whole wing to defend a site. Choose Automatic there to return it to the moving front. Fleet orders let you direct about a third of your wings to a priority objective, change doctrine and deploy reserves.</p>
  <h3>Skirmish victory</h3><p>Eliminate the opposing side, kill its marked flagship in Flagship hunt, or hold strongholds in Conquest. Each fully held site earns one point per simulation second. Select ships and use Jump to defend distant strongholds. Battles end after 90 mission minutes. Ties use surviving hull and shields in open space, or points in Conquest.</p>
  <h3>Save & replay</h3><p>Use the battle menu to save a snapshot in this browser. Completed matches record their starting fleets, seed and orders. Replay repeats your commands. Issue a different order to take over.</p>
  <h3>Asset credits</h3><p>Kenney · Space Kit and Sci-Fi Sounds. Charlie · Explosion Alpha. StumpyStrust · Space Skyboxes. All CC0. Planet maps by <a href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noopener">Solar System Scope</a> under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, combined and relit in game. See Asset library for sources.</p>`,
@@ -356,7 +371,7 @@ function followOrder(op) {
   view.snap = true
   hud()
 }
-function resumeHere(past, source, front) {
+function resumeHere(past, source, front, moment) {
   return enter(
     past,
     {
@@ -367,6 +382,7 @@ function resumeHere(past, source, front) {
       trial,
       branch: !source,
       front,
+      moment,
     },
     null,
     trial,
@@ -406,9 +422,11 @@ async function enter(next, save = null, record = null, test = false, film = fals
       if (view.film) view.cut(b, save.front)
       else if (b.firstArrival.some((t) => t >= 0)) view.sector(b, save.front)
     }
+    if (view.film && save?.moment) view.moment = save.moment
     show('battle')
     if (view.fallback && !hidden) toast('WebGL unavailable · Using simplified 3D graphics')
     view.draw(b, 0)
+    if (view.film) stamp(view, b)
     refresh()
     previous = performance.now()
   } catch (error) {
@@ -455,9 +473,9 @@ async function resume() {
     let data = read('battle', null)
     if (data?.war) data = await retrieve('war')
     if (!data) return toast('No saved battle')
-    const migrated = data.state.war && !data.state.flightVersion
+    const migrated = data.state.war && data.state.flightVersion !== flightVersion
     await enter(data.state.war ? War.restore(data.state) : Battle.restore(data.state), data)
-    if (migrated) toast('Earlier save restored · Wings updated to use naval formations')
+    if (migrated) toast('Earlier save restored · Fleets moved to the expanded chart')
   } catch {
     toast('Unable to load that save')
   }
@@ -475,7 +493,7 @@ function hud() {
   app.innerHTML = `<div class="top">${tool('menu', 'Battle menu')}
  ${[0, 1].map((i) => `${i ? '<div class="clock"><small id="pace"></small><b id="time"></b></div>' : ''}<button class="team" data-act="orders-${i}" style="--side:${teams[i]}"><span>${names[b.config.fleets[i].faction]}</span><div class="strength"><strong id="fleet${i}"></strong>${b.war ? `<small id="points${i}"></small>` : ''}</div><i id="bar${i}"></i></button>`).join('')}
  ${tool('sound', audio.enabled ? 'Mute' : 'Enable audio', audio.enabled ? 'sound' : 'mute')}</div>
- ${b.war ? routeBar() : ''}
+ ${b.war ? routeBar() + observer() : ''}
  <div id="tags"></div><div id="status"></div>
  <div id="meter" aria-label="Performance meter" hidden></div>
  <div class="zoom">${tool('zoomIn', 'Zoom in', 'plus')}${tool('zoomOut', 'Zoom out', 'minus')}${b.war ? tool('cycle', 'Next active battle (N)', 'battle') : ''}${tool('guides', 'Tactical overlay', 'focus', view.guides ? 'active' : '')}${b.war ? tool('film', 'Watch in cinema (L)', 'cinema') : tool('cinema', 'Hide controls (H)', 'cinema')}</div>
@@ -515,15 +533,20 @@ function selection() {
     order = ''
     return
   }
+  const flight =
+    b.war && b.a.flight[s.id] && view.selected.length === 1
+      ? button('flight', 'Flight', '', '', 'title="Select this fighter’s flight (Shift + I)"')
+      : ''
   el.style.setProperty('--side', teams[s.side])
   el.innerHTML = `<div class="row"><strong>${view.selected.length > 1 ? fmt(view.selected.length) + ' selected' : esc(s.name)}</strong><small>${view.selected.length > 1 ? 'Lead · ' + esc(s.name) : classes[s.bp.kind]}</small><span class="grow"></span>${tool('clearSelect', 'Deselect', 'close')}</div>
  <small id="state"></small>${b.war ? '<small id="fire-solution" hidden></small>' : ''}${order === 'move' ? coordinateOrder(s) : ''}<div class="row mini">
- ${button('follow', 'Follow')}${b.war ? button('wing', 'Wing') + button('redirect', 'Reinforce') : ''}${button('systems', 'Systems')}${button('move', 'Move', '', order === 'move' ? 'active' : '')}${button('attack', 'Target', '', order === 'attack' ? 'active' : '')}${b.wide ? button('jump', 'Jump') : ''}${button('hold', 'Hold')}${button('auto', 'Auto')}</div>`
+ ${button('follow', 'Follow')}${flight}${b.war ? button('wing', 'Wing') + button('redirect', 'Reinforce') : ''}${button('systems', 'Systems')}${button('move', 'Move', '', order === 'move' ? 'active' : '')}${button('attack', 'Target', '', order === 'attack' ? 'active' : '')}${b.wide ? button('jump', 'Jump') : ''}${button('hold', 'Hold')}${button('auto', 'Auto')}</div>`
 }
 function refresh() {
   if (hidden || !$('#time')) return
   if (b.war) {
     updateRoute(b, view, skipping)
+    updateObserver(b, view, skipping)
     for (; announced < b.events.length; announced++) {
       const e = b.events[announced]
       if (e.priority && b.tick - e.tick < 210) toast(e.text)
@@ -598,7 +621,8 @@ function refresh() {
       : view.mode === 'Orbit'
         ? 'Orbiting ' + view.body.name
         : view.mode === 'Follow'
-          ? 'Following ' + (shipAt(b, view.follow)?.name || 'ship')
+          ? (b.war && travelLabel(b, view)) ||
+            'Following ' + (shipAt(b, view.follow)?.name || 'ship')
           : !b.war && b.tick < 245
             ? 'Drag to orbit · Select a ship to command'
             : ''
@@ -640,7 +664,7 @@ function orders() {
  <small>${b.score[team]} points · ${fmt(b.traffic[team][3])} in transit · ${time(b.hold[team] * 60).slice(3)} / 05:00 held</small>`
      : ''
  }
- ${button('selectAll', 'Select ' + fmt(b.count[team]) + ' ships', 'fleet')}${button('flag', 'Follow command ship', 'focus', '', '' + (!live(b, b.flag[team]) ? 'disabled' : ''))}
+ ${button('selectAll', 'Select ' + fmt(b.count[team]) + ' ships', 'fleet')}${button('flag', 'Follow command ship', 'focus', '', '' + (!live(b, b.war ? b.commandShip(team) : b.flag[team]) ? 'disabled' : ''))}
  ${button('reserve', 'Deploy reserves · ' + b.reserves[team] + ' left', 'plus', '', b.reserves[team] ? '' : 'disabled')}
  <small>${formations[f.formation]} · ${Math.floor(b.damage[team])} damage inflicted</small></div>`,
   )
@@ -722,7 +746,7 @@ function afterAction() {
 function battleMenu() {
   modal(
     'Battle menu',
-    `<div class="eyebrow">${esc(b.config.name)} · ${b.config.seed}</div><div class="col">${primary('close', 'Return to battle', 'play')}${b.war ? button('film', 'Watch in cinema', 'cinema') + button('plan', 'Command map', 'route') + button('timeline', 'Battle timeline', 'log') : ''}${button('photo', 'Save clean frame', 'photo')}${button('snapshot', 'Save battle', 'save')}${button('settings', 'Settings', 'settings')}${button('restart', 'Restart from seed', 'replay')}${button('edit', 'Edit fleets', 'fleet')}${button('help', 'Field guide', 'help')}${button('home', 'Main menu', 'back')}</div>`,
+    `<div class="eyebrow">${esc(b.config.name)} · ${b.config.seed}</div><div class="col">${primary('close', 'Return to battle', 'play')}${b.war ? button('film', 'Watch in cinema', 'cinema') + button('ships', 'Fleet register', 'register') + button('plan', 'Command map', 'route') + button('timeline', 'Battle timeline', 'log') : ''}${button('photo', 'Save clean frame', 'photo')}${button('snapshot', 'Save battle', 'save')}${button('settings', 'Settings', 'settings')}${button('restart', 'Restart from seed', 'replay')}${button('edit', 'Edit fleets', 'fleet')}${button('help', 'Field guide', 'help')}${button('home', 'Main menu', 'back')}</div>`,
   )
 }
 function issue(cmd) {
@@ -825,10 +849,7 @@ function action(act) {
       show('campaign')
       break
     case 'scale':
-      config.fleets.forEach((fleet) => {
-        fleet.counts = armada(scales[i] / 2)
-        fleet.custom = []
-      })
+      config.fleets.forEach((fleet) => resizeFleet(fleet, scales[i] / 2))
       write('scale', scales[i])
       setupWar()
       break
@@ -1083,7 +1104,7 @@ function action(act) {
       savePhoto()
       break
     case 'cut':
-      if (!b.war || b.contact < 0) return
+      if (!b.war || (b.contact < 0 && b.tick < b.a.enter[b.flag[0]] + 593)) return
       view.cut(b)
       showCinemaControls()
       refresh()
@@ -1091,6 +1112,11 @@ function action(act) {
     case 'cycle':
     case 'nextFront':
       if (!b.war) return
+      if (b.contact < 0 && b.tick >= b.a.enter[b.flag[0]] + 593) {
+        view.cut(b)
+        refresh()
+        break
+      }
       if (view.film && b.contact >= 0) {
         const fronts = activeFronts(b)
         if (fronts.length) view.cut(b, fronts[(fronts.indexOf(view.front) + 1) % fronts.length])
@@ -1170,18 +1196,39 @@ function action(act) {
       else view.mode = 'Fleet'
       refresh()
       break
+    case 'ships':
+      if (b.war && !b.result) releaseRoom = register(b, modal, view.fleet.models)
+      break
+    case 'ride':
+    case 'squadron':
+    case 'flagships': {
+      if (!b.war || b.result) return
+      dialog.close()
+      if (!shipCamera(b, view, a, i)) {
+        toast(a === 'flagships' ? 'No active flagships' : 'No active fighters')
+        return
+      }
+      order = ''
+      skipping = false
+      hud()
+      break
+    }
     case 'deck':
     case 'chase': {
-      const riding = b.war && view.mode === 'Chase' && live(b, view.follow)
-      const deck = b.war && (a === 'deck' || (riding && !view.deck))
-      let id = selectedIds()[0] ?? (riding ? view.follow : undefined)
+      const following =
+        b.war && (view.mode === 'Chase' || view.mode === 'Follow') && live(b, view.follow)
+      const deck = b.war && (a === 'deck' || (following && view.mode === 'Chase' && !view.deck))
+      let id = selectedIds()[0] ?? (following ? view.follow : undefined)
       if (id === undefined) {
         id = live(b, view.subject) ? view.subject : view.directorId(b, view.system === 2 ? 1 : 0)
         if (!live(b, id)) id = view.directorId(b, 1)
       }
       if (live(b, id)) {
         const tracking = view.tracking && view.follow === id ? view.tracking : 0
-        view.lock(b, id, true, deck)
+        // Changing the angle should keep the same ship, even after a
+        // manual orbit or deselecting the group that brought us here.
+        const flight = following && id === view.follow && !!view.division
+        view.lock(b, id, true, deck, flight)
         view.tracking = tracking
         if (!hidden && deck) toast('Deck camera · C for chase')
       }
@@ -1247,14 +1294,38 @@ function action(act) {
       dialog.close()
       break
     case 'flag':
-      view.selected = [b.flag[team]]
+      view.selected = [b.war ? b.commandShip(team) : b.flag[team]]
       selection()
       dialog.close()
       action('follow')
       break
-    case 'follow':
-      if (selected().length) view.lock(b, selected()[0].id)
+    case 'follow': {
+      const id = selected()[0]?.id
+      if (id !== undefined) {
+        const formation =
+          b.war &&
+          b.a.flight[id] &&
+          view.selected.length > 1 &&
+          view.selected.every((i) => b.a.flight[i] === b.a.flight[id])
+        view.lock(b, id, false, false, formation)
+      }
       break
+    }
+    case 'flight': {
+      if (!b.war || b.result || hidden) return
+      const manual = view.mode === 'Follow' || view.mode === 'Chase'
+      const id = selectedIds()[0] ?? (manual ? view.follow : view.subject)
+      const ids = flightOrders(b, id)
+      if (!ids.length) {
+        toast('Select or follow a fighter first · I')
+        break
+      }
+      view.selected = ids
+      order = ''
+      selection()
+      refresh()
+      break
+    }
     case 'wing': {
       const ship = selected()[0]
       if (!ship || !b.war) return
@@ -1292,9 +1363,17 @@ function action(act) {
       selection()
       break
     case 'timeline':
+    case 'loss':
     case 'chronicle':
       if (b.war) {
-        releaseRoom = timeline(b, { modal, toast, open: resumeHere, recording, playback })
+        releaseRoom = timeline(b, {
+          modal,
+          toast,
+          open: resumeHere,
+          recording,
+          playback,
+          loss: a === 'loss' ? i : null,
+        })
         break
       }
       modal(
@@ -1398,6 +1477,11 @@ document.addEventListener('input', (e) => {
   if (k.startsWith('count')) {
     const num = qty(+k.slice(5), n)
     if (el.value !== '' && n !== num) el.value = num
+    return
+  }
+  if (/^fleetMix[01]$/.test(k)) {
+    setFleetMix(config.fleets[Number(k.at(-1))], n)
+    $('.scale p').innerHTML = shipTotals(config)
     return
   }
   if (/^(nation|formation|waves|stance)[01]$/.test(k)) {
@@ -1588,6 +1672,9 @@ window.addEventListener('keydown', (e) => {
     Digit1: 'system-0',
     Digit2: 'system-1',
     Digit3: 'system-2',
+    Digit4: 'ships',
+    KeyI: e.shiftKey ? 'flight' : 'squadron',
+    KeyU: 'flagships',
     KeyC: 'chase',
     KeyZ: 'deck',
     KeyJ: 'contact',
@@ -1767,7 +1854,7 @@ batches.port1.onmessage = () => {
     return
   }
   if (!b.war || b.result || (!b.engine.pending && carry < b.stepSize)) return
-  const until = performance.now() + 8
+  const until = performance.now() + (view.software ? 12 : 8)
   do {
     if (!step(largeBattle() ? until : Infinity)) return scheduleBatch()
     carry = Math.max(0, carry - b.stepSize)
@@ -1840,7 +1927,8 @@ function measure(now) {
   meter.frames = 1
 }
 function frame(now) {
-  const dt = Math.max(0, Math.min(0.23, (now - previous) * 0.001))
+  const elapsed = Math.max(0, (now - previous) * 0.001)
+  const dt = Math.min(0.23, elapsed)
   previous = now
   if (page === 'battle' && dialog.open && view.ending && !loading && !view.lost) {
     const shot = view.ending
@@ -1861,12 +1949,20 @@ function frame(now) {
       } else {
         const ramp = view.film && view.mode === 'Director' && !view.reduced && prefs.ramp !== false
         const rate = view.film ? (ramp ? view.tempo : 1) : speed / 30
-        carry = Math.min(0.55, carry + dt * rate)
+        // A slow software renderer can stall on the GPU long after the
+        // physics has caught up. Credit the elapsed time separately from
+        // the camera's smoothing interval, with a cap on discontinuities.
+        const clock = b.war && view.software ? Math.min(0.38, elapsed) : dt
+        carry = Math.min(0.55, carry + clock * rate)
         let ticks = 0
         const batch = largeBattle()
         // On a slow device, give pending work a portion of each actual
         // frame interval too. The browser may post only one task per paint.
-        const budget = batch ? Math.min(32, Math.max(10, dt * 250)) : b.war ? 36 : 60
+        const budget = batch
+          ? Math.min(view.software ? 44 : 32, Math.max(10, dt * 250))
+          : b.war
+            ? 36
+            : 60
         const until = performance.now() + budget
         while (carry >= delta && ticks++ < 40 && !b.result) {
           if (!step(batch ? until : Infinity)) {

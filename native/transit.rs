@@ -15,13 +15,9 @@ pub extern "C" fn transit(
     tick: i32,
     home: f32,
     gate: f32,
-    control: u32,
-    strength0: i32,
-    strength1: i32,
 ) -> *const i32 {
     w.crossings.fill(0);
     let a = &mut w.a;
-    let initial = [strength0, strength1];
     for i in start..end {
         if a.phase[i] >= LIVE {
             continue;
@@ -50,23 +46,11 @@ pub extern "C" fn transit(
             y = a.rallyY[i];
             z = a.rallyZ[i];
         } else {
-            if a.phase[i] == WARP && a.serial[i] > initial[side] {
-                // Each half of the ownership mask belongs to one faction.
-                let held = |node: usize| control & (1 << (node + 16 * side)) != 0;
-                let g = w.goals[a.group[i] as usize];
-                if held(2 * side) {
-                    if g.depot > 0.0 && held(g.depot as usize) {
-                        a.rallyX[i] = g.port_x + gate * sign + a.rallyX[i] * 0.41;
-                        a.rallyY[i] = g.port_y + a.rallyY[i] * 0.46;
-                        a.rallyZ[i] = g.port_z + a.rallyZ[i] * 0.46;
-                    } else if held(1) && g.advance > 0.0 {
-                        a.rallyX[i] += sign * 44000.0;
-                    }
-                }
-            }
+            // Every interstellar crossing ends at this faction's gate.
+            // Ownership, destination and launch wave never move the exit.
             system = 1;
             let u = ((tick - enter) as f32 / 54.0).min(1.0);
-            x = sign * (-gate - 2450.0 * (1.0 - u).powi(3) + 255.0 * u) + a.rallyX[i];
+            x = sign * (-gate + 1095.0 - 2450.0 * (1.0 - u).powi(3) + 255.0 * u) + a.rallyX[i];
             y = a.rallyY[i];
             z = a.rallyZ[i];
             if u >= 1.0 {

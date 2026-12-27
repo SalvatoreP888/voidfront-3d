@@ -43,7 +43,13 @@ export function stations(strength) {
 // A focus-fire order uses the waypoint columns for offsets relative to the
 // target. Fill a disk from the center out. Larger orders add progressively
 // wider ranks behind it so a fleet cannot pile into the first wing's slots.
-export function attackSlot(a, i, position) {
+export function attackSlot(a, i, group) {
+  const flight = a.flight[i]
+  let position = flight ? group.flights.get(flight) : undefined
+  if (position === undefined) {
+    position = group.count++
+    if (flight) group.flights.set(flight, position)
+  }
   const layer = Math.floor(Math.cbrt(27 + position / 3))
   const file = position - 3 * (layer ** 3 - 27)
   const radius = 113 * Math.sqrt(file)
@@ -51,31 +57,181 @@ export function attackSlot(a, i, position) {
   a.dx[i] = (layer - 3) * 244
   a.dy[i] = Math.cos(angle) * radius
   a.dz[i] = Math.sin(angle) * radius
+  if (flight) {
+    const [x, y, z] = echelon[a.file[i]]
+    a.dx[i] -= x
+    a.dy[i] += y
+    a.dz[i] += z
+  }
 }
 
-const priority = [0, 2, 1, 3, 4, 5, 8, 7, 6, 4]
+// One berth per fighter flight. A single selected fighter still moves to
+// the exact waypoint. A partial section retains its own relative spacing.
+export function moveSlots(war, ids, point) {
+  const { a } = war
+  const flights = new Map()
+  let count = 0
+  for (const i of ids) {
+    const flight = a.flight[i]
+    if (!flight) count++
+    else if (!flights.has(flight)) flights.set(flight, { index: count++, origin: i })
+  }
+  const columns = Math.ceil(Math.cbrt(count * 1.8))
+  const decks = Math.ceil(count / (columns * columns))
+  const rows = Math.min(columns, Math.ceil(count / columns))
+  const width = Math.min(columns, count)
+  const place = (origin, limit, padding) =>
+    Math.min(limit - padding, Math.max(-limit + padding, origin))
+  // Leave the full span of one flight free at the edge even when a
+  // selection started with the outermost fighter of a V.
+  const margin = count === ids.length ? 0 : 1
+  const x = place(point.x, war.span, (decks - 1) * 121 + margin * 52)
+  const y = place(point.y, war.height, (width - 1) * 120 + margin * 84)
+  const z = place(point.z || 0, war.depth, (rows - 1) * 113 + margin * 19)
+  let slot = 0
+  for (const i of ids) {
+    const formation = flights.get(a.flight[i])
+    const anchor = formation?.origin ?? i
+    const j = formation?.index ?? slot
+    if (anchor === i) slot++
+    a.dx[i] =
+      x +
+      (Math.floor(j / (columns * columns)) - (decks - 1) * 0.5) * 242 +
+      (a.slotX[i] - a.slotX[anchor])
+    a.dy[i] = y + ((j % columns) - (width - 1) * 0.5) * 240 + (a.slotY[i] - a.slotY[anchor])
+    a.dz[i] =
+      z +
+      ((Math.floor(j / columns) % columns) - (rows - 1) * 0.5) * 226 +
+      (a.slotZ[i] - a.slotZ[anchor])
+  }
+}
+
+// Two four-ship elements fly as one section. The first fighter is the
+// permanent flight identifier. Command passes to a surviving wingman.
+export const sectionSize = 8
+const echelon = [
+  [0, 0, 0],
+  [-13, -14, 2],
+  [-13, 14, 2],
+  [-27, -28, 5],
+  [-27, 28, 5],
+  [-41, -42, 9],
+  [-41, 42, 9],
+  [-52, 0, -10],
+]
+export function fileFighter(a, i, first, file, x, y, z) {
+  const v = echelon[file]
+  a.flight[i] = first + 1
+  a.lead[i] = first
+  a.file[i] = file
+  a.slotX[i] = x + v[0] * (1 - 2 * a.side[i])
+  a.slotY[i] = y + v[1]
+  a.slotZ[i] = z + v[2]
+}
+
+const priority = [0, 1, 2, 3, 4, 6, 7, 8, 5, 4]
 export function formRanks(war, start, end) {
   const { a } = war
   const { pitch } = stations(war.strength)
-  const n = end - start
-  const { ranks, count, columns } = layout(n)
   const sign = 1 - 2 * a.side[start]
-  const ids = Array.from({ length: n }, (_, i) => start + i)
+  const ids = Array.from({ length: end - start }, (_, i) => start + i)
   const role = (i) => priority[war.templates[a.type[i]].bp.kind]
   ids.sort((i, j) => role(i) - role(j))
-  for (let pos = 0; pos < n; pos++) {
-    const i = ids[pos]
-    const rank = Math.floor(pos / count)
-    const deck = Math.floor((pos % count) / columns)
-    const col = (pos % count) % columns
-    const members = Math.min(count, n - rank * count)
-    const width = Math.min(columns, members - deck * columns)
-    // Alternate files and stagger the guns so the ships have clear arcs.
-    const file = col - (width - 1) / 2 + (((deck + rank) % 2) - 0.5) * 0.34
-    const tier = deck - (Math.ceil(members / columns) - 1) / 2
-    const back = rank - (ranks - 1) / 2
-    a.slotX[i] = sign * (-back * 248 - Math.abs(file) * 12 + tier * 17)
-    a.slotY[i] = file * pitch
-    a.slotZ[i] = (tier + ((col % 2) - 0.5) * 0.18 + back * 0.23) * pitch
+  const first = ids.findIndex((i) => role(i) > 0)
+  const light = first < 0 ? ids.length : first
+  const flights = Math.ceil(light / sectionSize)
+  const escort = role(start) === 8 && flights > 1
+  // Share the last partial flight across the others to avoid lone stragglers.
+  for (let k = 0; k < flights; k++) {
+    const base = Math.floor((k * light) / flights)
+    const limit = Math.floor(((k + 1) * light) / flights)
+    const columns = Math.min(5, flights)
+    const row = Math.floor(k / columns)
+    const file = (k % columns) - (Math.min(columns, flights - row * columns) - 1) / 2
+    const level = row - (Math.ceil(flights / columns) - 1) / 2
+    const guard = escort && k === 0
+    const x = guard ? -sign * 327 : sign * (476 - Math.abs(file) * 53 - row * 103)
+    const y = guard ? -sign * 319 : (file * 1.39 + (row % 2) * 0.31) * pitch
+    const z = guard ? 141 : (level * 1.21 + (k % 2 ? 0.32 : -0.32)) * pitch
+    for (let j = base; j < limit; j++) fileFighter(a, ids[j], ids[base], j - base, x, y, z)
   }
+  // Heavy ships have larger dedicated berths aft. A command ship occupies
+  // the center of the rear rank and is screened on both beams.
+  const line = ids.slice(light)
+  const flagship = line.findIndex((i) => role(i) === 8)
+  const heavy = line.findIndex((i) => role(i) >= 5)
+  function rank(begin, finish, step, back) {
+    const n = finish - begin
+    const columns = Math.min(n, Math.ceil(Math.sqrt(n * 2)))
+    for (let j = 0; j < n; j++) {
+      const i = line[begin + j]
+      const deck = Math.floor(j / columns)
+      const width = Math.min(columns, n - deck * columns)
+      const file = (j % columns) - (width - 1) / 2
+      const tier = deck - (Math.ceil(n / columns) - 1) / 2
+      a.slotX[i] = sign * (back - Math.abs(file) * 48 - deck * 72 + (j % 2) * 52)
+      a.slotY[i] = (file + (deck % 2) * 0.24) * step
+      a.slotZ[i] = (tier + (j % 2 ? 0.18 : -0.18)) * step * 0.91
+    }
+  }
+  const main = heavy < 0 ? line.length : heavy
+  const flags = flagship < 0 ? line.length : flagship
+  const split = Math.ceil(main / 2)
+  rank(0, split, pitch * 1.12, 149)
+  rank(split, main, pitch * 1.36, -88)
+  rank(main, flags, Math.max(425, pitch * 1.68), -436)
+  rank(flags, line.length, 820, -548)
+  if (flags < line.length) {
+    for (let j = 0; j < flags; j++) {
+      const i = line[j]
+      const x = a.slotX[i] * sign + 548
+      // Reserve the flagship's turning circle. Split the aft rank onto
+      // the two beams, leaving the bridge and the escort flight a lane.
+      const clearance = 375 + a.r[i] * 1.21
+      const edge = Math.sqrt(Math.max(0, clearance ** 2 - x * x - a.slotZ[i] ** 2))
+      if (Math.abs(a.slotY[i]) < edge) a.slotY[i] = (a.slotY[i] < 0 ? -1 : 1) * (edge + 34)
+    }
+  }
+}
+
+// Each formation sails through one channel of its own jump aperture. Delays
+// separate successive wings sharing a channel. The same offsets at muster,
+// emergence and during cruise prevent a squeeze down to one point.
+export function muster(war, start, end, wing, count, yard, initial) {
+  const { a, tick } = war
+  const side = a.side[start]
+  const sign = 1 - 2 * side
+  const channels = Math.min(64, Math.ceil(count ** 0.66))
+  const lane = wing % channels
+  const layer = Math.floor(wing / channels)
+  const angle = lane * 2.39996323 + layer * 0.82
+  const offset = Math.sqrt(lane) * 1270
+  const y = Math.cos(angle) * offset * 1.23
+  const z = Math.sin(angle) * offset * 0.77
+  const at = initial && !wing
+  const heading = war.config.fleets[side].formation - 1
+  const along = heading * Math.abs(y) * 0.096 + (at ? 0 : Math.sin(angle) * 263)
+  const delay = wing * Math.min(0.064, 14 / count)
+  const leave = tick + Math.round(60 * ((initial ? 8.4 : 6.6) + delay))
+  const enter = leave + 252
+  for (let i = start; i < end; i++) {
+    a.rallyX[i] = a.slotX[i] + sign * along
+    a.rallyY[i] = a.slotY[i] + y
+    a.rallyZ[i] = a.slotZ[i] + z
+    war.gateRadius[side] = Math.max(
+      war.gateRadius[side],
+      Math.ceil((Math.hypot(a.rallyY[i], a.rallyZ[i]) + a.r[i] + 420) / 0.55),
+    )
+    a.escort[i] = Number(at)
+    a.x[i] = a.startX[i] = yard[1] + a.slotX[i] + sign * (along - layer * 2180)
+    a.y[i] = a.startY[i] = yard[2] + a.slotY[i] + y * 1.6
+    a.z[i] = a.startZ[i] = yard[3] + a.slotZ[i] + z * 1.6 + 1850
+    a.vx[i] = sign * 125
+    a.origin[i] = tick
+    a.wing[i] = start
+    a.leave[i] = leave
+    a.enter[i] = enter
+    a.ready[i] = enter + 56 + Math.floor(war.rand() * 34)
+  }
+  return enter + 57
 }

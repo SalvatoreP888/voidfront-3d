@@ -58,7 +58,7 @@ export const parts = {
   drive: ['Drive', 'D', '#63beff', 'Thrust and maneuvering'],
   core: ['Reactor', 'R', '#ffcd5e', 'Charges guns, shields and bays'],
   shield: ['Shield', 'S', '#78edce', 'Absorbs incoming fire, slowly regenerates'],
-  bay: ['Hangar', 'H', '#b798fd', 'Launches three fighters over time'],
+  bay: ['Hangar', 'H', '#b798fd', 'Launches fighters. In war, each bay deploys a flight of eight.'],
   repair: ['Repair', '+', '#aeec7a', 'Repairs damaged components'],
   ...Object.fromEntries(
     Object.entries(weapons).map(([key, [name, , , , , desc]], i) => [
@@ -90,6 +90,18 @@ export const titles = [
   'Sovereign',
   'Rampart',
   'Arrow',
+]
+export const hiveTitles = [
+  'Wisp',
+  'Venom',
+  'Claw',
+  'Scythe',
+  'Manta',
+  'Behemoth',
+  'Broodmother',
+  'Matriarch',
+  'Carapace',
+  'Stinger',
 ]
 export const GW = 15,
   GH = 9,
@@ -157,7 +169,7 @@ export function stock(faction, kind) {
   if (kind >= 3) put(2, 0, kind === 9 ? 'rail' : kind === 6 ? 'flak' : 'missile')
   if (kind >= 5) put(3, 0, kind === 9 ? 'rail' : f.weapon)
   if (kind >= 2) put(-2, 0, 'core')
-  return { faction, kind, name: titles[kind], grid }
+  return { faction, kind, name: (f.shape === 6 ? hiveTitles : titles)[kind], grid }
 }
 // Only components with a four-way path to the bridge stay aboard.
 export function connected(grid, hp) {

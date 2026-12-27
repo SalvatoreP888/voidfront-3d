@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as T from 'three'
 import { CameraRig, live } from '../src/render/camera.js'
+import { effectNear, wreckDrift } from '../src/render/fracture.js'
 import { closingShot } from '../src/render/director.js'
 import { Battle } from '../src/battle.js'
 import { scenes } from '../src/catalog.js'
@@ -40,7 +41,7 @@ test('the cinematic opening visits both home fleets, a gate, the actual jump and
     systems = new Set(),
     fronts = new Set()
   let hit = 0
-  for (let j = 0; j < 60 * 20; j++) {
+  for (let j = 0; j < 143 * 20; j++) {
     w.step()
     const lead = 0.014
     view.updateCamera(w, 1 / 20, lead)
@@ -55,7 +56,10 @@ test('the cinematic opening visits both home fleets, a gate, the actual jump and
       const id = view.subject
       const hero = position(w, id, lead).project(view.camera)
       if (!view.mounted)
-        assert.ok(Math.abs(hero.x) < 0.42 && Math.abs(hero.y) < 0.3, 'hero fell outside the shot')
+        assert.ok(
+          Math.abs(hero.x) < 0.42 && Math.abs(hero.y) < 0.3,
+          `${shot.kind} hero fell outside the shot (${hero.x}, ${hero.y}) at ${w.tick}`,
+        )
       assert.equal(w.a.system[id], view.system)
       if (w.contact >= 0) {
         fronts.add(shot.front)
@@ -77,12 +81,19 @@ test('the cinematic opening visits both home fleets, a gate, the actual jump and
     'Slipstream',
     'Arrival',
     'Front',
+    'Formation',
+    'Convoy',
+    'Flyby',
+    'Armada',
+    'Runway',
     'Engagement',
     'Guns',
     'Pass',
     'Broadside',
     'Deck',
     'Pursuit',
+    'Command',
+    'Dogfight',
     'Raid',
     'Impact',
   ])
@@ -97,7 +108,7 @@ test('the Director stays with a contested line for the next angle and reports it
   rig.resize(1280, 720)
   rig.film = true
   const angles = new Map()
-  while (war.tick < 47 * 60) {
+  while (war.tick < 120 * 60) {
     war.step()
     rig.updateCamera(war, 0.05, 0)
     if (war.contact >= 0) angles.set(rig.shot.kind, rig.shot)
@@ -154,7 +165,7 @@ test('cinema pause and reduced camera effects preserve composition', () => {
 
 test('manual cuts stay on the chosen front and do not spend simulation ticks', () => {
   const w = new War(campaign(2048))
-  while (w.tick < 2100) w.step()
+  while (w.tick < 117 * 60) w.step()
   const view = new CameraRig()
   view.resize(1280, 720)
   view.film = true
@@ -184,7 +195,8 @@ test('the camera rides an existing homing round, including in portrait, and resp
   rigs[1].resize(375, 810)
   rigs[2].resize(1280, 720)
   rigs[2].reduced = true
-  while (w.contact < 0) w.step()
+  while (w.contact < 0 && !w.result) w.step()
+  assert.ok(w.contact > 0)
   let samples = 0
   for (let i = 0; i < 20 * 14; i++) {
     w.step()
@@ -204,24 +216,26 @@ test('the camera rides an existing homing round, including in portrait, and resp
 
 test('a broadside tracks a gun platform, and impact follows a real incoming salvo without moving the simulation clock', () => {
   const w = new War(campaign(2048))
-  while (w.tick < 2010) w.step()
+  while (w.tick < 117 * 60) w.step()
   const c = new CameraRig()
   c.resize(1280, 720)
   c.film = true
   c.cut(w, 1)
   c.updateCamera(w, 1 / 60, 0)
-  while (c.shot.kind !== 'Broadside') {
+  for (let i = 0; i < 20 && c.shot.kind !== 'Broadside'; i++) {
     c.cut(w)
     c.updateCamera(w, 1 / 60, 0)
   }
+  assert.equal(c.shot.kind, 'Broadside')
   const id = c.shot.hero
   assert.ok(live(w, id))
   assert.ok(w.templates[w.a.type[id]].battery.length > 1)
   assert.ok(w.a.target[id] >= 0)
-  while (c.shot.kind !== 'Raid') {
+  for (let i = 0; i < 20 && c.shot.kind !== 'Raid'; i++) {
     c.cut(w)
     c.updateCamera(w, 1 / 60, 0)
   }
+  assert.equal(c.shot.kind, 'Raid')
   // The camera has one wounded ship with a round inbound at the chosen
   // station. Keeping a copy of the queue also checks that the director
   // never changes a pending hit just to obtain a shot.
@@ -233,7 +247,7 @@ test('a broadside tracks a gun platform, and impact follows a real incoming salv
   const before = structuredClone(w.cast)
   c.cut(w)
   c.updateCamera(w, 1 / 60, 0.016)
-  assert.equal(w.tick, 2010)
+  assert.equal(w.tick, 117 * 60)
   assert.deepEqual(w.cast, before)
   assert.equal(c.shot.kind, 'Impact')
   assert.equal(c.subject, id)
@@ -297,21 +311,39 @@ test('a deck camera shares the hull pose, keeps the bow in frame, and unmounts c
 
 test('losing a mounted ship frames the wreck and returns to its own battle unless interrupted', () => {
   const w = new War(campaign(2048))
-  while (w.tick < 27 * 60) w.step()
+  while (w.tick < 95 * 60) w.step()
   const rigs = [new CameraRig(), new CameraRig(), new CameraRig()]
-  const id = 5
+  // Preview the first real loss near Concord, then ride that pilot in
+  // the original sim. Its ID depends on the composition of the screen.
+  const preview = War.restore(structuredClone(w.snapshot()))
+  const candidates = w.ids(0).filter((i) => w.a.flight[i] && w.wings[w.a.group[i]].site === 1)
+  let id
+  while (preview.tick < 160 * 60 && id == null) {
+    preview.step()
+    const n = preview.nodes[1],
+      a = preview.a
+    id = candidates.find(
+      (i) =>
+        !live(preview, i) &&
+        a.hitAt[i] === preview.tick &&
+        Math.hypot(n.fireX - a.x[i], n.fireY - a.y[i], n.fireZ - a.z[i]) < 4000,
+    )
+  }
+  assert.ok(id >= 0)
   for (const rig of rigs) {
     rig.resize(1280, 720)
     rig.lock(w, id, true, true)
     rig.updateCamera(w, 0.05, 0)
     assert.ok(rig.mounted)
   }
-  while (live(w, id) && w.tick < 40 * 60) w.step()
+  while (live(w, id) && w.tick < 160 * 60) w.step()
+  assert.ok(!live(w, id))
   const [auto, manual, still] = rigs
   still.reduced = true
   for (const rig of rigs) {
     rig.updateCamera(w, 0.05, 0)
     assert.equal(rig.mode, 'Wreck')
+    assert.equal(rig.loss.id, id)
     assert.equal(rig.loss.name, w.ship(id).name)
     assert.equal(rig.front, 1)
     assert.ok(!rig.mounted)
@@ -326,6 +358,10 @@ test('losing a mounted ship frames the wreck and returns to its own battle unles
   for (let i = 0; i < 70; i++) {
     w.step()
     for (const rig of rigs) rig.updateCamera(w, 0.05, 0)
+    if (i === 3) {
+      const wreck = auto.loss.origin.clone().addScaledVector(auto.loss.drift, 0.2)
+      assert.ok(auto.focus.distanceTo(wreck) < 0.001)
+    }
   }
   assert.equal(auto.mode, 'Front')
   assert.equal(auto.front, 1)
@@ -351,7 +387,7 @@ test('a skirmish loss uses the blueprint radius and releases the camera for manu
 
 test('the victory orbit belongs to a living ship on the winning side and draws show the whole front', () => {
   const w = new War(campaign(512))
-  while (w.tick < 60 * 26) w.step()
+  while (w.tick < 60 * 108) w.step()
   for (const side of [1, 0, null]) {
     w.finish(side, 'Ceasefire')
     const before = structuredClone(w.snapshot())
@@ -395,13 +431,13 @@ test('the relief flight follows one real reserve from its yard to its drop, resp
     view.film = true
     return view
   })
-  while (w.tick < 60 * 62) w.step()
+  while (w.tick < 60 * 170) w.step()
   pinned.director(1)
   reduced.reduced = true
   const takes = new Set()
   let id = -1,
     changed = false
-  for (let i = 0; i < 350; i++) {
+  for (let i = 0; i < 415; i++) {
     w.step()
     for (const rig of [auto, pinned, manual, reduced]) rig.updateCamera(w, 1 / 20, 0.014)
     assert.equal(pinned.system, 1)
@@ -428,4 +464,41 @@ test('the relief flight follows one real reserve from its yard to its drop, resp
   assert.ok(changed)
   assert.deepEqual([...takes], ['Reserve', 'Bridge', 'Reentry'])
   assert.equal(auto.system, 1)
+})
+
+test('a fighter breakup remains visible at chase distance before the Director reveals a survivor', () => {
+  const w = new War(campaign(2048))
+  const c = new CameraRig()
+  c.film = true
+  c.resize(1440, 810)
+  const { a } = w,
+    point = new T.Vector3()
+  let before = 0,
+    after = 0
+  while (!w.result && w.tick < 60 * 165 && !after) {
+    w.step()
+    c.updateCamera(w, 0.05, 0)
+    const i = c.subject
+    if (i < 0 || !a.flight[i] || live(w, i)) continue
+    const age = (w.tick - a.hitAt[i]) / 60
+    if (age < 0.46) {
+      const hit = w.fx.find((p) => p.type === 'blast' && p.id === i)
+      assert.ok(hit)
+      const drift = age * wreckDrift
+      point
+        .set(hit.x + hit.vx * drift, hit.z + hit.vz * drift, hit.y + hit.vy * drift)
+        .applyMatrix4(c.camera.matrixWorldInverse)
+      const depth = -point.z
+      assert.ok(depth >= effectNear(hit.size, true))
+      if (depth < effectNear(hit.size, false)) before++
+    }
+    const j = c.shot.survivor
+    if (age >= 1.9 && j >= 0 && live(w, j)) {
+      point.set(a.x[j], a.z[j], a.y[j]).project(c.camera)
+      assert.ok(Math.abs(point.x) < 0.55 && Math.abs(point.y) < 0.55 && point.z < 1)
+      after++
+    }
+  }
+  assert.ok(before >= 4)
+  assert.ok(after)
 })

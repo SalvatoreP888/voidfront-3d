@@ -1,7 +1,9 @@
 import * as T from 'three'
 import { DEAD, LIVE, stationDrop, systems } from '../simulation/theater.js'
 import { helm, orient } from './attitude.js'
+import { wreckDrift } from './fracture.js'
 import { directWar } from './director.js'
+import { flightMembers } from './flights.js'
 import { activeFronts, sectorAt } from '../simulation/fronts.js'
 
 export const cap = (x, a, b) => Math.min(b, Math.max(a, x))
@@ -19,7 +21,7 @@ const deckUp = new T.Vector3()
 
 export class CameraRig {
   constructor() {
-    this.camera = new T.PerspectiveCamera(48, 1, 0.7, 3900000)
+    this.camera = new T.PerspectiveCamera(48, 1, 0.7, 5600000)
     this.focus = new T.Vector3()
     this.goal = new T.Vector3()
     this.ray = new T.Raycaster()
@@ -28,6 +30,7 @@ export class CameraRig {
     this.reset()
   }
   reset() {
+    this.moment = null
     this.mode = 'Director'
     this.film = false
     this.deck = this.mounted = false
@@ -135,20 +138,27 @@ export class CameraRig {
     this.snap = true
     this.transition = this.reduced ? 0 : 0.65
   }
-  lock(b, id, chase = false, deck = false) {
+  lock(b, id, chase = false, deck = false, formation = false) {
     if (!live(b, id)) return
     this.tracking = 0
     this.follow = id
+    this.division = formation && b.war && b.a.flight[id] ? flightMembers(b, id) : null
     this.subject = -1
     this.deck = !!(b.war && chase && deck)
     this.front = b.war ? b.wings[b.a.group[id]].site : -1
     this.mode = chase ? 'Chase' : 'Follow'
     const s = shipAt(b, id)
-    this.radius = Math.max(47, (s.r || s.d.r) * (chase ? 5.35 : 7))
+    this.radius = this.division
+      ? 104 * Math.max(1, 1.24 / this.camera.aspect)
+      : Math.max(b.war && b.a.flight[id] ? 12 : 32, (s.r || s.d.r) * (chase ? 5.35 : 7))
     this.azimuth = s.side ? 0.76 : -0.76
     this.altitude = 0.3
     this.snap =
-      this.mounted || this.reduced || this.system < 0 || (b.war && this.system !== s.system)
+      formation ||
+      this.mounted ||
+      this.reduced ||
+      this.system < 0 ||
+      (b.war && this.system !== s.system)
   }
   // The previous deck position can be inside the explosion or looking
   // past it. Frame the actual loss, then reveal the surrounding exchange.
@@ -169,6 +179,8 @@ export class CameraRig {
     }
     this.mode = 'Wreck'
     this.loss = {
+      id: s.id,
+      drift: new T.Vector3(s.vx, s.vz || 0, s.vy).multiplyScalar(b.war ? wreckDrift : 0),
       name: s.name,
       start: s.dead / 60,
       origin,
@@ -184,7 +196,7 @@ export class CameraRig {
     const u = this.reduced ? 1 : cap((age - 0.28) / 2.65, 0, 1)
     const move = u * u * (3 - 2 * u)
     const wide = n ? this.frontRadius(n) : Math.max(radius, b.war ? 1540 : 560)
-    this.goal.copy(origin)
+    this.goal.copy(origin).addScaledVector(this.loss.drift, Math.min(1.95, age) * (1 - move))
     this.radius = radius + (wide - radius) * move
     if (n) {
       // Shift the focus only once the frame is wide enough for both.
@@ -237,7 +249,7 @@ export class CameraRig {
     deckUp.set(0, 1, 0).transformDirection(mount)
     this.mounted = true
     this.positionAt(b, id, t - b.tick / 60)
-    this.radius = Math.max(12, r * 2.3)
+    this.radius = Math.max(4, r * 2.3)
     this.goal.addScaledVector(eye, r).addScaledVector(forward, this.radius)
     this.azimuth = Math.atan2(-forward.x, -forward.z)
     this.altitude = -Math.asin(cap(forward.y, -1, 1))
@@ -245,7 +257,9 @@ export class CameraRig {
     this.snap = true
   }
   director(front = -1) {
+    this.moment = null
     this.pinnedFront = front
+    this.passageOffset = 0
     this.cutOffset = 0
     this.mode = 'Director'
     this.front = -1
@@ -258,7 +272,9 @@ export class CameraRig {
     const next = this.shot?.next
     const pin = front ?? this.pinnedFront
     const auto = front === -1
+    const passage = this.passageOffset
     this.director(pin)
+    if (b.contact < 0 && !auto) this.passageOffset = (passage || 0) + 1
     if (b.contact >= 0 && !auto) {
       const elapsed = (b.tick - b.contact) / 60
       this.cutOffset = (front === undefined && Number.isFinite(next) ? next : 0) - elapsed
@@ -285,7 +301,7 @@ export class CameraRig {
       }
       if (pick >= 0) return pick
     }
-    const flag = b.flag[side]
+    const flag = b.war ? b.commandShip(side) : b.flag[side]
     if (live(b, flag) && (!b.war || b.a.system[flag] === 1)) return flag
     if (b.war) {
       const a = b.a
@@ -345,7 +361,7 @@ export class CameraRig {
       this.azimuth = 0
       if (this.system === 1) {
         this.goal.set(0, 0, 5040)
-        this.radius = Math.max(370000 * this.safeFrame(), 402000 / this.camera.aspect)
+        this.radius = Math.max(740000 * this.safeFrame(), 804000 / this.camera.aspect)
       } else {
         const [x, y, z] = systems[this.system].origin
         this.goal.set(x * 0.72, z * 0.53, y * 0.6)
@@ -392,7 +408,13 @@ export class CameraRig {
       b.firstArrival[this.system - 3] >= 0
     )
       this.manual(1)
-    if ((this.mode === 'Follow' || this.mode === 'Chase') && !live(b, this.follow)) this.lostShip(b)
+    if ((this.mode === 'Follow' || this.mode === 'Chase') && !live(b, this.follow)) {
+      const newLead = this.division && b.a.lead[this.follow]
+      const wingman =
+        this.division && (live(b, newLead) ? newLead : this.division.find((id) => live(b, id)))
+      if (wingman != null) this.follow = wingman
+      else this.lostShip(b)
+    }
     this.focal = 48
     this.missile = null
     this.mounted = false
@@ -419,7 +441,10 @@ export class CameraRig {
           vz = s.vz || 0
         this.azimuth =
           Math.hypot(vx, vy) > 1 ? Math.atan2(-vx, -vy) : ((s.side ? 1 : -1) * Math.PI) / 2
-        this.altitude = cap(0.23 - Math.atan2(vz, Math.hypot(vx, vy)), -0.92, 1.22)
+        const slope = Math.atan2(vz, Math.hypot(vx, vy))
+        // Looking straight down the wake flattens both arms of a V into one row.
+        if (this.division) this.azimuth += s.side ? -0.25 : 0.25
+        this.altitude = cap((this.division ? 0.56 : 0.23) - slope, -0.92, 1.22)
       }
     }
     if (this.mode === 'Free' && this.keys.size) {
@@ -449,11 +474,42 @@ export class CameraRig {
     // Otherwise fast ships run out of the frame as the camera catches up.
     if (id >= 0 && !this.mounted) {
       this.positionAt(b, id, lead)
+      const flight = aimed ? this.shot?.members : this.division
+      if (flight && b.war) {
+        // Weight nearby survivors. A disabled fighter falling astern
+        // cannot drag the lens back across the system.
+        const a = b.a
+        let dx = 0,
+          dy = 0,
+          dz = 0,
+          total = 1
+        for (const j of flight) {
+          if (j === id || !live(b, j) || a.system[j] !== this.system) continue
+          const x = a.x[j] + a.vx[j] * lead - this.goal.x
+          const y = a.z[j] + a.vz[j] * lead - this.goal.y
+          const z = a.y[j] + a.vy[j] * lead - this.goal.z
+          const weight = cap((175 ** 2 - (x * x + y * y + z * z)) / 125 ** 2, 0, 1)
+          dx += weight * x
+          dy += weight * y
+          dz += weight * z
+          total += weight
+        }
+        // The section can stretch out in a turn. Keep its leader framed
+        // as we move closer, even when the rest are still pulling around.
+        const safe =
+          (aimed && this.shot.kind === 'Dogfight' ? 0.095 : 0.28) *
+          this.radius *
+          Math.min(1, this.camera.aspect)
+        const weight = Math.min(1 / total, safe / Math.max(1, Math.hypot(dx, dy, dz)))
+        this.goal.x += dx * weight
+        this.goal.y += dy * weight
+        this.goal.z += dz * weight
+      }
       if (this.lastLock === id && !this.snap) this.focus.add(this.goal).sub(this.trackedAt)
       this.trackedAt.copy(this.goal)
     }
     this.lastLock = this.mounted ? -1 : id
-    this.radius = cap(this.radius, 12, 2450000)
+    this.radius = cap(this.radius, 4, 3200000)
     if (ease === 1) {
       // An exact cut also keeps a paused deck shot still across redraws.
       this.distance = this.radius
@@ -532,11 +588,7 @@ export class CameraRig {
         this.goal.lerp(center, cap(1 - 1 / factor, -0.18, 0.28))
       }
     }
-    this.radius = cap(
-      this.radius / factor,
-      this.mode === 'Orbit' ? this.body.r * 1.14 : 12,
-      2450000,
-    )
+    this.radius = cap(this.radius / factor, this.mode === 'Orbit' ? this.body.r * 1.14 : 4, 3200000)
     if (this.mode === 'Orbit' && this.radius > this.body.r * 30) this.mode = 'Free'
   }
   movePoint(x, y, b, ship) {

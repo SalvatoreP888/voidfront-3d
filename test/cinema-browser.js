@@ -92,8 +92,8 @@ try {
   })
   await p.keyboard.press('l')
   await p.waitForSelector('#film-clock')
-  await p.waitForFunction(() => document.getElementById('film-clock')?.textContent > '00:12:34', {
-    timeout: 70000,
+  await p.waitForFunction(() => document.getElementById('film-clock')?.textContent > '00:50:07', {
+    timeout: 180000,
   })
   await capture('cinema-front')
   const fight = await pixels()

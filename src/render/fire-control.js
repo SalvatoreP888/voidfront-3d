@@ -68,6 +68,6 @@ export function tailFraction(p, distance, depth, focal) {
   const rail = p.k === 'rail'
   const rocket = p.k === 'missile' || p.k === 'lens'
   const maxPixels = rail ? 74 : rocket ? 57 : 34
-  const length = rail ? 144 : rocket ? 103 : 58
+  const length = rail ? 233 : rocket ? 159 : 94
   return Math.min(0.28, Math.min(length, (maxPixels * depth) / focal) / Math.max(distance, 1))
 }

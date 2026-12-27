@@ -425,6 +425,13 @@
   padding: 10px;
   color: #c1d3e4;
 }
+.event-scroll [data-camera] .icon {
+  width: 13px;
+  height: 13px;
+  color: var(--side);
+  margin-right: 5px;
+  vertical-align: -1px;
+}
 .event-scroll time {
   font: 12px var(--mono);
   color: var(--side);

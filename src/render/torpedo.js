@@ -17,6 +17,7 @@ export function acquire(w, shot, pin) {
   for (const p of w.cast) {
     const left = p.at - w.tick,
       j = p.j
+    if (shot.mark != null && shot.mark !== j) continue
     if (p.k !== 'missile' || left < 54 || left > 125 || a.phase[j] !== LIVE) continue
     const site = sectorAt(a.x[j], a.y[j], a.z[j])
     if (pin >= 0 && site !== pin) continue
@@ -28,7 +29,7 @@ export function acquire(w, shot, pin) {
     const speed = Math.hypot(a.vx[j], a.vy[j], a.vz[j])
     if (remaining < 152 || remaining > 1050 || Math.abs(z) > d * 0.61 || speed > 235) continue
     const gap = remaining / Math.max(1, a.r[j])
-    if (gap < 6.1) continue
+    if (gap < (shot.mark != null ? 3.3 : 6.1)) continue
     const strength = Math.min(
       1.28,
       Math.max(0.05, (a.hull[j] + a.shield[j] - (incoming.get(j) || 0)) / 870),
@@ -71,7 +72,7 @@ export function track(view, w, shot, t, size) {
   const ratio = Math.max(1, 1.14 / view.camera.aspect)
   const gap = (16 + 4 * Math.sin(shot.u * Math.PI)) * ratio
   const near = left + gap,
-    safe = size * 4.65
+    safe = size * (shot.mark != null ? 3.16 : 4.65)
   const d = 0.5 * (near + safe + Math.hypot(near - safe, 25))
   const sweep = Math.max(0, Math.min(1, (now - p.at + 16) / 65))
   const smooth = sweep * sweep * (3 - 2 * sweep)

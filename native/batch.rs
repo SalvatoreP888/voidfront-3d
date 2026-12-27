@@ -29,7 +29,7 @@ macro_rules! staged {
 
 staged! {
     x:f32, y:f32, z:f32, vx:f32, vy:f32, vz:f32,
-    target:i32, fireAt:i32, ready:i32, reload:i32, energy:f32, gun:u8, order:u8, focus:u8
+    target:i32, hangar:i32, fireAt:i32, ready:i32, reload:i32, energy:f32, gun:u8, order:u8, focus:u8
 }
 
 impl World {
@@ -38,7 +38,10 @@ impl World {
         let scan = (self.tick / STRIDE) as usize % 6;
         for i in start..end {
             if self.a.phase[i] == LIVE {
-                self.fly(i, i % 6 == scan && self.tick - self.a.enter[i] >= 63);
+                let check = i % 6 == scan && self.tick - self.a.enter[i] >= 63;
+                if !self.crossing(i, check) {
+                    self.fly(i, check);
+                }
             }
         }
     }

@@ -1,10 +1,10 @@
 // Run the actual deterministic simulation. Timing here excludes rendering.
 import { writeFileSync } from 'node:fs'
 import { War } from '../src/simulation/war.js'
-import { campaign, frontOrder, depots } from '../src/simulation/theater.js'
+import { campaign, frontOrder, depots, warDuration } from '../src/simulation/theater.js'
 
 const size = Number(process.argv[2] || 16384)
-const stop = Number(process.argv[3] || 210)
+const stop = Number(process.argv[3] || warDuration)
 const then = performance.now()
 const w = new War(campaign(size))
 console.log(size + ' individual ships in ' + Math.round(performance.now() - then) + ' ms')

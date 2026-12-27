@@ -161,7 +161,17 @@ impl World {
             tz: a.z[j] + dt * a.vz[j],
             t: self.tick,
             at: self.tick + delay * STRIDE,
-            amount: g.damage,
+            // The bombers carry heavier proximity torpedoes for a marked
+            // capital. Ordinary missiles retain their normal payload.
+            amount: if d.role == 1
+                && matches!(g.kind, Weapon::Missile)
+                && a.r[j] >= 110.0
+                && (a.order[i] == 3 || self.goals[a.group[i] as usize].strike == j as f32)
+            {
+                g.damage * if a.r[j] > 245.0 { 10.0 } else { 6.0 }
+            } else {
+                g.damage
+            },
         };
         let c = &mut self.combat;
         c.firing.push(p.i);
@@ -180,8 +190,14 @@ impl World {
         use Weapon::*;
         if !matches!(weapon, Missile | Lens | Beam | Arc) {
             let miss = squared(p.tx - a.x[j], p.ty - a.y[j], p.tz - a.z[j]);
-            let reach = a.r[j] + 55.0;
-            if miss > reach * reach && random(&mut self.seed) < 0.65 {
+            let fighter = a.flight[j] != 0;
+            let reach = a.r[j]
+                + if fighter && weapon != Flak {
+                    21.0
+                } else {
+                    55.0
+                };
+            if miss > reach * reach && random(&mut self.seed) < if fighter { 0.83 } else { 0.65 } {
                 return;
             }
         }
@@ -227,7 +243,7 @@ impl World {
             self.combat.impacts.push((p.j << 2) | event);
         }
         if weapon == Arc {
-            let next = self.grid.choose(a, i, self.tick);
+            let next = self.grid.choose(a, &self.goals, i, self.tick);
             if next >= 0 && next as usize != j {
                 let k = next as usize;
                 if squared(a.x[k] - a.x[j], a.y[k] - a.y[j], a.z[k] - a.z[j]) < 420.0 * 420.0 {

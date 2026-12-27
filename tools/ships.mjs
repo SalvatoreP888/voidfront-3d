@@ -1,7 +1,9 @@
 // Authoring geometry uses the same right-handed +X bow, +Y up convention as the game.
 // This is an offline tool. The distributable contains ordinary, independently editable GLBs.
 import * as T from 'three'
-import { sovereign } from './sovereign.mjs'
+import { shipLines } from '../src/render/ship-lines.js'
+import { admiralty } from './admiralty.mjs'
+import { brood } from './brood.mjs'
 import { bake } from './occlusion.mjs'
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js'
 import { Document, NodeIO, Logger } from '@gltf-transform/core'
@@ -177,326 +179,70 @@ function radiator(x, y, z, n, size, paint) {
       paint,
     )
 }
-function aegis(kind) {
-  if (kind === 7) return sovereign({ loft, plate, box, cylinder, nozzle, turret, radiator, deck })
-  // Ocean-going carrier, split lance, and command dreadnought share a shipyard.
-  const carrier = kind === 6,
-    fort = kind === 8,
-    rail = kind === 9
-  const count = kind < 4 ? 4 : 7
-  const breadth = fort ? 1.35 : kind <= 3 ? 0.8 : 1
-  const paint = kind === 5 || kind === 3 || fort ? 'plate' : 'armor'
-  loft(
-    [
-      [-43, 11, 6],
-      [-31, 14, 7],
-      [-6, 11, 6],
-      [20, 10, 4.3],
-      [39, 6, 3.3],
-      [46, 3, 2],
-    ],
-    'keel',
-  )
-  loft(
-    [
-      [-42, 8, 5, 0],
-      [-30, 12, 7.6, 0],
-      [-17, 10, 7.2, 0],
-      [3, 10, 5.7, 0],
-      [34, 5.5, 4.8, 0],
-      [44, 3.8, 2.9, 0],
-    ],
-    'plate',
-    0.55,
-  )
+const shop = { loft, plate, box, cylinder, nozzle, turret, radiator, deck, band, orb }
+function strix() {
+  shipLines('scout-4', loft)
   for (const s of side) {
-    // Armored lateral walls. A horizontal cut exposes the lighted service decks.
-    for (let i = 0; i < count; i++) {
-      const x = -37 + ((i + 0.5) * 68) / count,
-        h = i < count * 0.42 ? 10.5 : 8.1,
-        w = breadth * (i < count * 0.52 ? 12.1 : 10) - Math.max(x, 0) * 0.11
-      const l = 68 / count
-      for (const t of side) {
-        plate(
-          x,
-          t * h * 0.31,
-          s * w,
-          l - 0.34,
-          h * 0.51,
-          5.3,
-          (i === 2 || i === count - 2) && t === 1 ? 'paint' : paint,
-        )
-        if (fort || kind === 5) box(x, t * h * 0.38, s * (w + 2.7), l * 0.64, 0.6, 0.45, 'steel')
-      }
-      box(x, 0, s * (w + 0.55), l * 0.94, h * 0.28, 2.2, 'keel')
-      for (let j = 0; j < 4; j++)
-        box(
-          x + (j - 1.5) * l * 0.2,
-          0.15,
-          s * (w + 1.72),
-          l * 0.12,
-          0.2,
-          0.22,
-          j === 3 ? 'core' : 'window',
-        )
-    }
-    const z = s * (carrier ? 22.4 : fort ? 24 : 17) * breadth
-    const l = carrier ? 77 : fort ? 52 : kind === 2 ? 22 : kind === 3 ? 39 : 45
-    const x = carrier ? 0 : -17
-    plate(-17, -0.7, z * 0.68, 23, 5, Math.abs(z) * 0.9, 'steel')
-    plate(-4, 0, z * 0.62, 6, 4, Math.abs(z) * 0.73, 'plate')
-    if (fort || carrier) plate(16, 0, z * 0.57, 9, 4, Math.abs(z) * 0.78, 'plate')
+    const z = 28 * s
+    // Deep chin intake and a large split exhaust in each wing.
+    nozzle(-34, 1.6, z, 3.65)
+    cylinder(-23, 2, z, 5.5, 17, 'x', 'keel', 12)
+    for (let i = 0; i < 4; i++)
+      cylinder(-30 + i * 2, 2, z, 5.95, 1.2, 'x', i === 2 ? 'paint' : 'steel', 12)
+    plate(-6, 7.46, z, 17.3, 2.17, 8.1, 'armor')
+    plate(0, 8.43, z, 3.2, 0.76, 7.51, 'paint')
+    plate(-3.44, 8.43, z, 1.54, 0.73, 7.51, 'paint')
+    radiator(-10, 8.63, z, 6, 1.07, 'steel')
+    cylinder(10.6, 1.98, s * 26.6, 3.56, 5.5, 'x', 'steel')
+    cylinder(13.6, 1.98, s * 26.6, 2.74, 0.6, 'x', 'shadow')
+    for (let i = 0; i < 3; i++) box(14.1, 0.62 + i * 1.32, s * 26.6, 0.5, 0.44, 4.13, 'plate')
     loft(
       [
-        [x - l / 2, 5, 4, 0, z],
-        [x - l * 0.34, 6, 6, 0, z],
-        [x + l * 0.27, 4.5, 4.5, 0, z],
-        [x + l * 0.52, 3, 2.4, 0, z - s * 1.8],
+        [-31, 0.56, 1.2, 12, s * 36],
+        [-23, 1, 5, 8, s * 34],
+        [-9, 1.8, 3.2, 4, s * 32],
+        [0, 1, 1.6, 2.72, s * 30],
       ],
       'steel',
     )
-    for (const t of side) {
-      plate(x - l * 0.05, 4 * t, z, l * 0.94, 3.1, 9.25, carrier ? 'plate' : paint)
-      plate(x - l * 0.18, 5.67 * t, z, l * 0.44, 0.8, 2.7, 'paint')
-      if (kind >= 4) radiator(x - l * 0.25, 5.77 * t, z + s * 2.55, 7, 0.68, 'keel')
+    box(-24, 9, 35 * s, 4.31, 0.56, 1.3, 'core', [s * 0.3, 0, 0])
+    // A pair of large removable rounds under each wing.
+    for (let i = 0; i < 2; i++) {
+      const rail = s * (10.1 + 5.8 * i)
+      cylinder(5, -7.41, rail, 2.9, 37, 'x', 'steel')
+      cylinder(12, -7.41, rail, 2.86, 24, 'x', 'armor')
+      cylinder(23, -7.41, rail, 2.98, 2.78, 'x', 'ochre')
+      cylinder(26, -7.41, rail, 2.88, 4, 'x', 'plate', 8, 0.75)
+      cylinder(28.12, -7.41, rail, 0.63, 0.49, 'x', 'hazard')
     }
-    // Flight decks, clearance lights, paired drive bells and armored hoods.
-    if (carrier) {
-      box(x + 1, 5.8, z, l * 0.91, 0.35, 6.7, 'keel')
-      for (const t of side) {
-        box(x, 6.03, z + t * 2.56, l * 0.86, 0.1, 0.16, 'ochre')
-        for (let j = 0; j < 14; j++)
-          box(x - 31 + j * 4.8, 6.13, z + t * 2.84, 0.66, 0.23, 0.28, 'core')
-      }
-      box(x, 0, z + s * 5.38, 37, 3.9, 1.26, 'shadow')
-      for (let n = 0; n < 6; n++) {
-        box(x - 17 + n * 6, 0, z + s * 6, 0.7, 4.6, 1.02, 'plate')
-        box(x - 14 + n * 6, 1.5, z + s * 6, 3.4, 0.4, 0.2, 'core')
-      }
-    } else {
-      box(x, 0, z + s * 5.32, l * 0.48, 1, 0.9, 'core')
-      for (let j = 0; j < 6; j++) box(x - 11 + j * 4, 0, z + s * 5.85, 1, 2.4, 0.5, 'keel')
-      turret(x + l * 0.27, 5.6, z, kind >= 4 ? 2 : 1.35)
-    }
-    nozzle(x - l * 0.5 - 3, 0, z, 3.6)
-    nozzle(-45.2, 0, s * 7.3, 3.4)
-    if (!rail) {
-      loft(
-        [
-          [10, 4, 3.7, 0, s * 6],
-          [25, 4.5, 4.1, 0, s * 6.8],
-          [38, 3, 3.5, 0, s * 5.3],
-          [49, 1.6, 1.8, -0.3, s * 3.5],
-        ],
-        paint,
-      )
-      box(33, 3.7, s * 5.8, 10, 0.6, 1.5, 'paint')
-    } else {
-      plate(36, 0, s * 6.4, 39, 6.5, 5.5, 'armor')
-      cylinder(44, 0, s * 4.2, 1.6, 34, 'x', 'keel')
-      box(46, 0, s * 2.77, 24, 0.52, 0.4, 'core')
-    }
-    for (let j = 0; j < 2; j++) {
-      turret(-9 + j * 10, 5.6 - j * 0.29, s * 6.2, 1.6)
-    }
-    if (fort) {
-      loft(
-        [
-          [-39, 3.5, 3.3, 5, s * 8.7],
-          [-30, 4.1, 3.1, 10, s * 8.7],
-          [-10, 2.65, 2.2, 8.4, s * 8],
-          [-6, 1.1, 0.6, 7.65, s * 7.8],
-        ],
-        'armor',
-      )
-      box(-26, 13, s * 8.7, 7, 0.84, 2, 'paint')
-      cylinder(-36, 9.5, s * 8.7, 1, 9, 'x', 'steel')
-    }
+    loft(
+      [
+        [-12, 1, 1, 4, 17 * s],
+        [4, 4, 3.1, 5, 13 * s],
+        [19, 2, 1.1, 4, 10 * s],
+      ],
+      'armor',
+    )
+    plate(-3, 5.47, 13 * s, 7, 2.1, 4.43, 'paint')
+    plate(24, 3.63, s * 6.05, 11, 2.73, 3.1, 'armor')
+    box(-23.2, 3, 44 * s, 2.71, 1.08, 1.63, s < 0 ? 'hazard' : 'core')
   }
-  nozzle(-47, 0, 0, 4.1)
-  deck(-19, 7.22, 0, 29, 12, 28)
-  plate(-7, 7.5, 0, 22, 3.75, 8.4, 'steel')
-  plate(-9, 10.4, 0, 13, 2.45, 6.6, 'armor')
-  plate(-11, 12.4, 0, 6, 2.05, 9.4, 'keel')
-  box(-8, 12.35, 0, 0.2, 0.52, 6.6, 'window')
-  box(-11, 13.55, 0, 5.7, 0.54, 8.2, paint)
-  for (const s of side) {
-    cylinder(-12, 14.8, s * 2, 0.23, 4.7, 'y', 'plate', 5)
-    cylinder(-12, 17.25, s * 2, 0.28, 0.56, 'y', 'hazard', 5)
-  }
-  for (let i = 0; i < 3; i++) turret(7 + i * 10, 5.76 - i * 0.32, 0, 2.5 - i * 0.19)
-  plate(16, -5.1, 0, 31, 2.75, 6.4, 'steel')
-  radiator(-25, 7.8, 0, 10, 1.35, 'plate')
-  if (rail)
-    for (let n = 0; n < 8; n++)
-      box(32 + n * 1.8, 4.3 - n * 0.14, 0, 1.17, 0.32, 3.8, n % 3 ? 'plate' : 'white')
-}
-function hive(kind) {
-  const flag = kind === 7,
-    wide = kind === 6 || kind === 8,
-    fast = kind <= 1 || kind === 9
-  const wings = wide ? 2 : 1
-  const size = fast ? 0.7 : flag ? 1.2 : 1
-  const ribs = fast ? 4 : flag ? 10 : 7
-  // A curved split carapace around a hot, exposed rib cage.
+  nozzle(-26, 0, 0, 4.9)
+  plate(-6, 6, 0, 19, 4, 16, 'plate')
   loft(
     [
-      [-37, 1, 1, -1],
-      [-24, 9, 7, -1],
-      [-8, 12, 9, 0],
-      [9, 9, 7, 1],
-      [32, 3.8, 2.4, 0],
-      [42, 0.24, 0.3, -2],
+      [-15, 6, 3, 8],
+      [4, 4.18, 6, 8],
+      [17, 3.45, 4, 7],
+      [23, 3, 1, 5],
     ],
-    'obsidian',
-    0.58,
+    'glass',
   )
-  orb(-2, 0, 0, 24, 8.8, 9.1, 'paint')
-  for (const s of side) {
-    for (let k = 0; k < wings; k++) {
-      const spread =
-        (kind === 0 ? 24 : kind === 1 ? 18 : kind === 5 ? 13 : kind === 3 ? 17 : 21) + k * 11
-      const tip =
-        kind === 0
-          ? -38
-          : kind === 2
-            ? 31
-            : kind === 4
-              ? 37
-              : kind === 5
-                ? 56
-                : kind === 9
-                  ? 67
-                  : flag
-                    ? 50
-                    : 46
-      const offset = k ? -8 : 0
-      const t = spread * s
-      if (tip > 0) {
-        loft(
-          [
-            [-28, 1.2, 1, 2 + offset, s * 12],
-            [-19, 4.1, 4.2, 4 + offset, t * 0.78],
-            [-6, 5.8, 6.1, 4 + offset, t],
-            [15, 4, 4.5, offset, t * 1.1],
-            [tip * 0.8, 2.1, 2.5, -3 + offset, t * 0.82],
-            [tip, 0.08, 0.25, -4.1 + offset, t * 0.46],
-          ],
-          'chitin',
-        )
-        loft(
-          [
-            [-15, 1.3, 1, 6 + offset, t],
-            [1, 4.35, 3.3, 7 + offset, t * 1.07],
-            [17, 2.86, 2.3, 3 + offset, t * 1.12],
-            [tip * 0.88, 0.1, 0.1, -2 + offset, t * 0.72],
-          ],
-          'bone',
-        )
-        loft(
-          [
-            [-22, 0.42, 0.48, 1 + offset, t],
-            [-6, 0.75, 1.21, 2.1 + offset, t + s * 5.2],
-            [12, 0.9, 0.68, 1 + offset, t * 1.1 + s * 4],
-            [tip * 0.83, 0.1, 0.16, -2.9 + offset, t * 0.82 + s],
-          ],
-          'core',
-        )
-        nozzle(-23, 3.2 + offset, t * 0.8, 2.75, true)
-        if (flag || wide) orb(-7, 7.6 + offset, t + 3.5 * s, 3, 1.6, 1.25, 'core')
-      } else {
-        loft(
-          [
-            [-43, 0.1, 0.2, 3, t * 1.5],
-            [-13, 5.8, 3.8, 2, t],
-            [-2, 6, 5, 2, t * 0.6],
-            [12, 5, 3.7, 0, s * 7],
-            [25, 0.3, 0.4, 0, s * 3],
-          ],
-          'scale',
-        )
-        loft(
-          [
-            [-36, 0.1, 0.2, 3.5, t * 1.47],
-            [-13, 1.4, 1.8, 4.1, t * 1.1],
-            [9, 1, 0.55, 2.3, s * 8],
-          ],
-          'core',
-        )
-      }
-      loft(
-        [
-          [-21, 2.3, 2.4, -2 + offset, t * 0.47],
-          [-9, Math.abs(t) * 0.57, 3.2, offset, t * 0.48],
-          [1, Math.abs(t) * 0.55, 3, offset, t * 0.49],
-          [12, 2, 1.8, -2 + offset, t * 0.66],
-        ],
-        'scale',
-      )
-    }
-    for (let i = 0; i < ribs; i++) {
-      const u = i / (ribs - 1),
-        x = 27 - 55 * u
-      const w = (6 + Math.sin(PI * u) * 7) * size,
-        h = (6 + Math.sin(PI * u) * 5) * size
-      loft(
-        [
-          [x - 10, 0.18, 0.42, h * 0.5, s * w * 1.15],
-          [x - 3, 2.95, 3.1, h * 0.51, s * w * 0.88],
-          [x + 1, 3.45, 3.8, h * 0.23, s * w * 0.76],
-          [x + 5, 2.75, 2.5, -h * 0.32, s * w * 0.56],
-          [x + 11, 0.3, 0.2, -h * 0.63, s * w * 0.38],
-        ],
-        i % 3 ? 'scale' : 'bone',
-      )
-      orb(x + 0.1, h * 0.65, s * w * 0.84, 1.8, 0.71, 1.22, i % 3 ? 'paint' : 'core')
-    }
-    nozzle(-32, -1, s * 3.55, 3.0, true)
-    if (flag || kind === 5 || kind === 8) {
-      loft(
-        [
-          [-41, 0.28, 0.36, 18, s * 14],
-          [-16, 4.1, 4, 9, s * 7],
-          [-4, 3.5, 3.9, 9, s * 5],
-          [6, 0.8, 1, 8, s * 3],
-        ],
-        'bone',
-      )
-      loft(
-        [
-          [-38, 0.35, 0.4, 16.2, s * 13],
-          [-14, 1, 1, 8, s * 11],
-          [-4, 0.1, 0.1, 8.3, s * 8],
-        ],
-        'core',
-      )
-      loft(
-        [
-          [-45, 0.18, 0.18, -8, s * 23],
-          [-21, 2.6, 2.5, -5, s * 14],
-          [1, 1.5, 1.3, -6, s * 7],
-        ],
-        'scale',
-      )
-    }
-  }
-  for (const s of side) {
-    for (let i = 0; i < ribs; i++) {
-      const x = 18 - (i * 46) / ribs
-      loft(
-        [
-          [x - 10, 0.55, 0.32, 13 * s],
-          [x - 4, 6.45, 2.28, 9.8 * s],
-          [x + 2, 5.45, 3.57, 7.25 * s],
-          [x + 6, 4.13, 1.24, 6 * s],
-        ],
-        i % 2 ? 'scale' : 'chitin',
-      )
-    }
-    orb(23, 4.75 * s, 0, 8, 1.9, 3.2, 'core')
-  }
-  if (flag || kind === 6) band(-25, 1, 0, 12.5, 0.85, 'x', 'core', 26)
+  plate(-6, 12.41, 0, 4.2, 1.24, 8.12, 'steel')
+  box(28, 1.4, 0, 8.11, 1.86, 7, 'paint')
+  box(34, 0.33, 0, 0.47, 0.72, 4.2, 'window')
 }
+
 function saucer(kind) {
   const tall = kind === 8
   const r = tall ? 32 : kind < 2 ? 25 : 38
@@ -557,6 +303,12 @@ async function scout(num) {
   )
   for (const group of groups.values())
     for (const g of group) g.scale(0.82, 0.76, 0.74).translate(-1, 2, 0)
+  if (num === 4) {
+    for (const group of groups.values())
+      for (const g of group) g.scale(0.52, 0.56, 0.51).translate(2, 1.4, 0)
+    strix()
+    return
+  }
   const width = [0, 13, 14, 9, 23, 7, 18][num]
   for (const s of side) {
     nozzle(-41, -2, s * width, 4)
@@ -791,8 +543,8 @@ async function save(name, recipe, credit = 'Voidfront') {
 await mkdir('assets/ships', { recursive: true })
 for (let i = 1; i <= 6; i++)
   await save('scout-' + i, () => scout(i), 'Kenney (CC0), additions by Voidfront')
-for (let i = 2; i < 10; i++) await save('aegis-' + i, () => aegis(i))
-for (let i = 0; i < 10; i++) await save('hive-' + i, () => hive(i))
+for (let i = 2; i < 10; i++) await save('aegis-' + i, () => admiralty(i, shop))
+for (let i = 0; i < 10; i++) await save('hive-' + i, () => brood(i, shop))
 for (const i of [0, 4, 8]) await save('lens-' + i, () => saucer(i))
 await save('station', station)
 async function gate() {

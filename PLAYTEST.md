@@ -1,92 +1,105 @@
-# Voidfront 2 playtest · 0.5.0
+# Playing Voidfront 2 · 0.6.0
 
-[Play the game](https://salvatorep888.github.io/voidfront-3d/) · [Illustrated report (PDF)](docs/playtest/voidfront-playtest.pdf) · [Controls and build instructions](README.md) · [Previous build](https://github.com/SalvatoreP888/voidfront-3d/tree/c96a2207233f5025145d3dcf78a03f023a6f7484)
+[Play in the browser](https://salvatorep888.github.io/voidfront-3d/) · [Illustrated fleet guide](docs/playtest/armada-field-guide.pdf) · [Controls and build instructions](README.md) · [Previous playtest](https://github.com/SalvatoreP888/voidfront-3d/blob/7bfa40a69fc40528b857a4c48fddad13ef3cd098/PLAYTEST.md)
 
-**The best view of this war is along one battle line at 15×.** From Pelagos I could follow a blue ship, watch several batteries fire in sequence, then see the return fire hit the screen. From the whole system I could see the line bend, but I still needed the map to judge where to send help. The weakest part is understanding why one battle matters more than the eight others.
+**Start a three-system war and let the Director stay with the first wave.** At about 00:29:15 on the war clock, two columns fan out on opposite sides of the stars. At 00:39:00 a pair of Kites is rolling off a Haven. The first gun fires at Concord just after 00:44:10. Slow to 15×, press **I** for the fighter screen and **U** to look back at the same war from a flagship. **J** advances through the crossing if you have already seen it.
 
-![Pelagos at 00:15:00 with both builds at the same camera distance. The new blue and orange lines hold a wider gap.](docs/playtest/pelagos.jpg)
+![A Terran ship passes between the camera and Pelagos with a Hive line beyond the rings](docs/playtest/salvo.jpg)
 
-## What happened while playing
+## What got in the way
 
-I launched a three-system war, watched both fleets assemble and jump, took the camera off the Director, selected a ship in combat, issued wing orders, followed a relief flight, paused and looked back through the timeline. I also watched automatic cinema with sound, compared matched footage in two builds and tried the controls on phone-sized screens. These are observations from one tester using the game and repeatable browser runs. The counts below come from separate simulation runs.
+| Impact | How to see it | Change and retest |
+| --- | --- | --- |
+| High | Send reserves to an objective beyond Concord after taking a forward position. A late wave could emerge much closer to its destination than the first wave. | Each faction now has exactly one arrival gate. I tracked individual ships from both yards, ordered an early jump, changed objectives and sent ships to the far end. Everyone entered on the home side. Each subsequent move consumed flight time. |
+| High | Watch a fighter from behind, then follow a capital. The old size ratio was only about 8 to 1. Both tended to shoot from similar distances. | The flagship is now about 154 fighter lengths. Fighters fly staggered attack passes, bank, regroup and take over if a leader dies. Median target range for fighters fell 48%. The gun line kept its range. |
+| High | Zoom out from a model. The same few outlines used to stand in for different ship classes. | I checked the 20 default hulls in the register and at both intermediate detail levels. **4 → Compare sizes** shows actual scale, with a separate detail view when a model would be too small to identify. |
+| Medium | After following a fighter, the group control selected the entire wing. The formation was hard to command directly. | **Shift + I** or **Select flight** now selects the surviving pilots. I issued orders, released the group and checked the leadership handoff. A blank bar marks a lost fighter. |
+| Medium | Expanding the crossing made the old automatic camera linger on empty space. Tiny distant planets still cost as much geometry as close views. | The camera now rides actual convoys, fighter formations, carrier launches and flagships. In a wide WebGL test at 17 simulation seconds, reducing distant geometry took the scene from about 379,000 to 30,000 triangles with the same 13,248 ships in view. |
+| Medium | Go to a gun-camera close-up as a fighter dies. The fighter could vanish just before its explosion. | A 28-unit cutoff hid the first flash on a ship only 16 units from the camera. Effects on the tracked ship now use its own hull size. The camera follows the fragments, then widens toward another pilot or the nearest exchange. |
+| Medium | Pick a command ship loss from the timeline. A replay starting on the event can miss the attack. | **Watch loss** starts six simulation seconds before the loss. **Watch strike** starts 2.75 seconds before a bomber fires. I checked that both show the actual ships at the event and keep the original orders. |
 
-| Severity | What I tried and saw                                                                                                                                            | Change and retest                                                                                                                                                                                                    |
-| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Blocking | Launching on a browser without WebGL stopped at context creation.                                                                                               | A software renderer now uses the same positions, camera and ship meshes. I could launch, follow a ship and issue orders on that desktop. Lighting and effects are simpler.                                           |
-| Critical | At 00:15:34 I sent a relief force from Concord to Janus, then pressed Space. The first click sent 292 ships. Space silently spent another 270 at the same tick. | Closed dialogs ignore pending clicks and release pointer focus. I repeated the sequence, saw one 297-ship order and watched the clock resume. A browser test checks the count.                                       |
-| High     | Both sides ran through one another. Following an individual ship gave little sense of where the enemy was.                                                      | Wings form staggered ranks. Ships anticipate collisions, slow before firing, keep a gap and fall back when badly hit. Guns fire in sequence. Pelagos showed two distinct sides at the same camera distance and time. |
-| High     | In chase view, Kite 06 disappeared over Concord. The view lingered in free flight on a planet with no explanation.                                              | The camera now names the loss, holds on the breakup, then widens to the local battle. I replayed the same destruction and checked that manual camera input interrupts the move.                                      |
-| High     | I ordered Sovereign 01’s wing to attack Arrow 09. The wing lost ships, switched to Kite 58 and gave no clear signal that the original order had ended.          | Destroyed priority targets now get a notification. The inspector shows how many working guns are in range. A test covers saving and resuming during an attack.                                                       |
-| Medium   | On a small screen, ship controls covered objectives and map labels crowded the line. On a laptop the relief buttons were easy to miss.                          | The phone controls move clear of the gates, map actions sit near the top and the compact command preview fits a 1280 × 720 viewport. I checked portrait, landscape, drag, tap and pinch in Chromium.                 |
-| Medium   | The cut from Earth to another system was undermined by a second recognizable Earth. Overlapping impacts sounded like rapid clicks.                              | Pelagos, Keystone and Nidus have their own maps. Staggered batteries and a new mix make individual volleys easier to hear.                                                                                           |
+![Kite and Sovereign at a common scale, with an enlarged view of the Kite](docs/playtest/comparison.jpg)
 
-## What changed on the line
+## Matched runs
 
-Both runs use seed **52814**, the default fleets, Balanced doctrine and no player orders. The simulation advances 30 mission seconds per simulation second. At 00:15:00 both sides have made contact. Distances use 3D world coordinates, including ships outside the camera.
+Both runs started with 16,384 ships on seed 52814 and the default fleets and doctrines. The first shot is measured from muster. Positions come from the simulation, independent of camera angle and graphics quality. World units are game distances. At a sustained 30× each simulation second corresponds to 30 seconds on the war clock.
 
-| Measurement · 16,384 starting ships                                            |         0.4.0 |      0.5.0 |
-| ------------------------------------------------------------------------------ | ------------: | ---------: |
-| First fire, simulation seconds                                                 |         21.05 |      22.35 |
-| Ships sampled at 00:15:00                                                      |        13,639 |     14,895 |
-| Median distance to closest ally                                                |           139 |        265 |
-| Median distance to closest enemy                                               |           257 |        992 |
-| Enemy closer than 300 units                                                    | 7,989 (58.6%) | 17 (0.11%) |
-| Ally closer than 100 units                                                     | 3,652 (26.8%) |  8 (0.05%) |
-| Median speed of ships firing, frigates and larger, units per simulation second |           617 |        128 |
-| Starting ships alive at 00:22:30                                               |         8,928 |     11,510 |
-| Starting ships alive at 00:30:00                                               |         5,496 |      9,136 |
+| Measurement | 0.5.0 | 0.6.0 |
+| --- | ---: | ---: |
+| Fighters at muster, both sides | 9,608 | 12,286 |
+| Flagships at muster, both sides | 2 | 10 |
+| Kite hull points | 237.5 | 34 |
+| Kite length | 16.5 | 4.1 |
+| Sovereign length | 139.4 | 634.3 |
+| First fire, simulation seconds | 22.35 | 88.35 |
+| Median fighter target range | 923.2 | 479.1 |
+| Median warship target range | 1,271.3 | 1,272.2 |
+| Median spacing to nearest allied warship | 301.9 | 315.7 |
+| Median fighter distance from flight leader | No flights | 44.6 |
 
-The distance sample includes live ships less than 11,100 units from their assigned front and less than 2,700 from an enemy. Nearest neighbors are drawn from all live ships. The speed sample uses the same front radius, excludes fighters and bombers, and requires a live target within 3,000 units and fire within the preceding 1.4 simulation seconds. It includes 3,985 and 2,543 ships respectively. Survivor counts exclude later waves and carrier launches. These are two samples of the same scenario at the same clock times. Individual ships and the duration of contact differ between builds.
+For the range and spacing measurements, round the first shot up to the next whole second and advance 28 more seconds. The two samples are at 51 and 117 seconds. Count ships near their assigned front. Target ranges use ships that fired in the preceding 1.4 seconds and still have a live target. There were 931 fighters and 1,069 larger warships in the new range sample. Bombers are excluded from both. Warship spacing uses the closest allied ship of frigate size or above. This avoids counting the tight gaps between wingmen as evidence that capital ships are bunching up.
 
-### Scale and movement
+![Separate routes from the two gates to the nine main fronts](docs/playtest/approach.jpg)
 
-A complete default war reached nine main battles across 196,800 units, then 14 simultaneous exchanges including the supply stations and gates. Each side had to have fired locally within 1.4 simulation seconds to count. The Concord front moved up to 8,810 units toward Nidus while Lagrange moved up to 3,482 toward Sol during the war. The two gates are 288,000 units apart. At that zoom, even a substantial local advance looks small.
+## Following a battle
 
-With 250,000 starting ships, the median distance to an enemy at 00:15:00 rose from **159 to 949**. The number within 300 units fell from 161,397 of 209,829 sampled ships (76.9%) to 402 of 229,943 (0.17%). In a complete 0.5.0 run, Alpha Centauri peaked at **251,526 active ships** including newly launched fighters. All four supply stations came under fire. The simulation took about five minutes to compute 210 simulation seconds on this shared machine without rendering. The browser stress test reached 251,022 ships in Alpha Centauri at 00:11:31, opened the command map, cinema and timeline, and restored the exact tick from a save. The highest presets are stress tests. For responsive camera work start at 2,048 or 8,192 ships on slower hardware.
+The first exchanges spread from Concord to Pelagos and Haven, with the outermost battles starting later. In the new 16,384-ship run, all nine main sectors had both sides firing by 00:55:48. I could tell where reinforcements were going from the route arrows on **M**. The system camera was more useful for watching the distance close. The scope and **N** made it easier to find a fight once the lines met.
 
-### Sending help to Meridian
+At this size the tiny pilots disappear into drive lights at system distance. The biggest difference in the close shots is how many of them fit alongside one capital. Use **Z** for a deck camera, **V** to go back to the automatic cuts, and **H** for a clean view. A tight camera can lose a fighter behind a ship. The flight view follows a surviving pilot after a loss.
 
-At **00:15:00** in the default war, Meridian had 449 blue ships against 1,137 orange. Pelagos, one sector away, had 1,388 blue against 712 orange. I compared the same war with and without sending help. The order at tick 1,800 was **Terran Aegis · Pelagos → Meridian · 3 wings · Direct · Join front**. It dispatched 291 ships.
+## What the small ships do
 
-| Mission clock | Without relief                                                      | With relief                                                            |
-| ------------- | ------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| 00:15:36      | Meridian retreats                                                   | Relief arrives. Blue pressure at Meridian is up from 31% to 37%.       |
-| 00:16:00      | Blue pressure at Meridian is 30%                                    | Blue pressure at Meridian is 42%                                       |
-| 00:22:30      | Orange controls Meridian. Blue has advanced 2,596 units at Pelagos. | Meridian is still contested. Blue has advanced 2,064 units at Pelagos. |
-| 00:25:00      | Orange controls Meridian                                            | Orange controls Meridian                                               |
-| 01:45:00      | Blue wins 1,460 to 1,161                                            | Blue wins 1,461 to 1,097                                               |
+![Kites running down a moving Haven’s flight deck](docs/playtest/deck-launch.jpg)
 
-The relief bought time, at the cost of momentum at Pelagos. I could see the arrival, but the game gave little feedback about its effect. Now the arrival message and timeline compare the ordering side’s pressure at dispatch and arrival. Other reinforcements, maneuvers and casualties also affect this reading.
+At 00:58:30 in the default war, 8,460 of 9,325 wingmen were within 90 units of their leader. Fighters had scored 2,214 kills. Both navies had already lost 6,652 fighters between them, against 19 bombers and no frigates or larger ships. All ten command ships were still afloat. Fighter losses matter because an exposed gun line invites a concentrated torpedo attack.
 
-### A decision worth trying
+A Xenohive command ship, Devourer, came under torpedo attack at 02:03:55 and went down at 02:13:57. Watch the front after that loss. At the three-hour ceasefire the Aegis had 1,715 survivors against 2,091 Xenohive ships, yet won on control points, 2,071 to 1,742.
 
-1. Launch a three-system war with **2,048 ships** and **seed 3000**. Leave both sides on Balanced. At ceasefire Terran Aegis lost **1,023 to 1,396**.
-2. Start again with the same setup. Pause at muster, change Terran Aegis to **Defensive** and let the war run. In the simulation check, the order at tick zero changed the outcome to a Terran win, **1,574 to 1,222**. Later orders can change those numbers.
-3. Compare the two timelines with **Y**. Use **N** to look at a local fight and **B** to inspect a contested destination. Pressure compares remaining hull and shields, distance to the line and doctrine. It changes as relief ships arrive. It does not predict the final score.
+For a faster rewind, try 2,048 ships on the same seed. Let the simulation reach the final minutes. Press **Y** and pick the attack on Aurora, or open **4** and choose **Replay** next to Resolute to see the loss at Keystone. In a completed war, open **Battle timeline** on the report. The images below come from these two replays.
 
-Across twelve 2,048-ship seeds Terran Aegis won five with Balanced and six with Defensive. This small check shows that a decision can change the result. It cannot establish overall faction balance.
+| Torpedo run on Aurora | Resolute breaks up at Keystone |
+| --- | --- |
+| ![A Venom closes on Aurora](docs/playtest/bomber.jpg) | ![The command ship separates into tumbling sections](docs/playtest/resolute.jpg) |
 
-## What still needs work
+## Fleet choices
 
-1. **Explaining a retreat.** Pressure and arrows tell me which way the line is moving. I still have to reconstruct the loss of a supply route or the diversion of an escort from the timeline. A concise cause tied to the affected sector would make the next order clearer.
-2. **Staying with one story.** The Director keeps related shots together longer, but a cut to a different front can still interrupt a fight I care about. Selecting one sector in cinema helps. Picking one particular wing in a crowded moving formation remains fiddly.
-3. **Showing scale at a distance.** The entire system is useful for orders. At that distance, depth and the speed of an advance are hard to judge. Try the sector camera before deciding how much fighting is happening. Performance on physical phones and discrete GPUs still needs testing.
+I ran all 16 pairings of the four fleet mixes with 2,048 starting ships on seed 52814. All nine main sectors saw both sides fire in every pairing. First fire fell between 86.85 and 89.70 simulation seconds. At 117 seconds, the median distance between a warship and its nearest allied warship ranged from 288 units with two battle lines to 443 with two fighter swarms. This check included every surviving frigate or larger ship in all three systems.
 
-## Reproduce the measurements
+In both swaps of Fighter swarm against Battle line the heavy fleet won. A swarm fills the sky with pilots early, but the lighter ships struggle to finish a fortified line by themselves. With Carrier groups on both sides, 890 new fighters had launched from hangars by 120 seconds. I checked the position of every new pilot against its actual launch ship.
 
-From the 0.5.0 checkout, with Node.js 24, install dependencies with `npm ci`. The second spacing argument can point at a clean older checkout. Use the same dependencies there if needed.
+I repeated the mirror matches at 16,384 ships. With two battle lines, 818 battleships left the shipyards. At 117 seconds, the median spacing was 296 units and no allied pair of warships was closer than 100. The two carrier groups launched 7,112 extra fighters by 120 seconds. Two swarms sent 14,612 fighters from the home systems at muster.
+
+I also ran the default Combined arms fleets to completion on seeds 52814, 14479, 67251, 128 and 908 at 2,048, 8,192 and 16,384 ships. Terran Aegis won eight of the fifteen, Xenohive seven. These are sample outcomes. A different doctrine, roster or player order can change the result.
+
+## Quarter-million preset
+
+![Centauri system view during the 250,000-ship browser test, with combat from Proxima Watch to Farpoint](docs/playtest/system.jpg)
+
+## Verification
+
+- I sampled the default Director camera every 0.15 simulation seconds until ceasefire, at 1440 × 810 and 390 × 844. The 90 shots covered 29 kinds of camera view. I found no tracked living ship outside the frame in the exterior views. This measures framing. Another hull can still briefly block the view.
+- I reopened the [Blender project](assets/README.md#export-the-two-fleets), verified the sizes in both scenes and exported each of the 20 models individually. I checked the orientation, geometry, faction colors and emissive materials through the game’s GLB loader. I installed Kite and Matriarch in the asset library, reloaded the local game and restored the stock assets.
+- Chromium runs covered offline launch, changing systems, riding the jump, zoom and orbit, the map and radar, targeting, ordering a wing, fighter controls, comparing models, saving, reloading and replay.
+- A 100,000-ship browser run reached 120,316 ships in Centauri with carriers and reinforcements. I counted nine sectors occupied by both sides and restored the paused battle at its saved clock and strength.
+- With the 250,000 preset in Chromium, I paused at 00:54:31 with **267,434** ships in Centauri. All nine main sectors contained both fleets. I checked the map, order preview, timeline and cinema, then saved and reloaded at exactly that clock and fleet strength.
+- The separate 250,000 simulation ran to victory at 02:35:30. It peaked at **281,734** ships in Centauri at 00:51:13. The busiest moment had 14 simultaneous exchanges. Xenohive won by holding both gates and Concord for five mission minutes.
+- I loaded a live 0.5.0 save on the expanded chart, resumed combat, saved again and reopened that second save. Legacy timelines start from the import. Replaying an old seed starts a new war under current rules.
+- Phone-sized Chromium viewports covered touch orders, drag and pinch, portrait and landscape, and the software fallback with WebGL disabled. They do not establish performance on a physical phone.
+- Chromium in this environment uses CPU graphics. Smooth real-time playback at the largest sizes depends on the device. **P** shows the achieved frame rate and mission speed. The largest presets are stress tests. Start at 16,384 or try 2,048 on a slower machine.
+
+## Reproduce
 
 ```sh
-git worktree add --detach ../voidfront-baseline c96a220
-npm run measure:spacing -- 16384 ../voidfront-baseline
-npm run measure:spacing -- 16384
-npm run measure:spacing -- 250000 ../voidfront-baseline
-npm run measure:spacing -- 250000
-BENCHMARK_JSON=war.json npm run benchmark -- 16384 210
-BENCHMARK_JSON=stress.json npm run benchmark -- 250000 210
+npm ci
+npm run build
+npm run lint
+npm run format:check
 npm test
 CHROME_BIN=/usr/bin/chromium npm run test:browser
 CHROME_BIN=/usr/bin/chromium npm run test:scale
+npm run measure:spacing -- 16384
+npm run measure:spacing -- 16384 /path/to/v0.5.0
+BENCHMARK_JSON=war.json npm run benchmark -- 250000 360
 ```
 
-The map and combat tests are local to Chromium. WebGL tests use SwiftShader, and the software path is also tested with WebGL disabled. The paired footage follows each formation’s own center with the same camera angles, field of view and distance at matching times. The films use fixed frame intervals to show the intended motion. They do not measure live frame rate.
+The benchmark counts real ships and recent fire, including combat away from the camera. It runs without a renderer. Screenshots in this report come from the 3D game. [Asset credits](assets/licenses/README.md) include Solar System Scope planetary textures and Kenney source meshes.

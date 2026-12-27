@@ -356,6 +356,34 @@ export function disposeTree(node) {
   })
   node.removeFromParent()
 }
+// Pick enough longitude segments for a subpixel silhouette. Very distant
+// planets, their atmosphere shells and the two suns can otherwise account
+// for more triangles than every ship in the frame combined.
+const center = new T.Vector3()
+function sphereDetail(layer, diameter) {
+  const { mesh, full, levels } = layer
+  const segments =
+    diameter < 14
+      ? 16
+      : diameter < 46
+        ? 24
+        : diameter < 95
+          ? 36
+          : diameter < 190
+            ? 54
+            : diameter < 380
+              ? 80
+              : 144
+  if (segments >= full.parameters.widthSegments) {
+    mesh.geometry = full
+    return
+  }
+  if (!levels.has(segments)) {
+    levels.set(segments, new T.SphereGeometry(full.parameters.radius, segments, segments / 2))
+  }
+  mesh.geometry = levels.get(segments)
+}
+
 export class Space {
   async init(soft = false) {
     this.soft = soft
@@ -395,6 +423,14 @@ export class Space {
     }
   }
   render(renderer, camera, w, h, still = false) {
+    if (this.current) {
+      const focal = camera.projectionMatrix.elements[5] * h * (this.target && !still ? 0.61 : 1)
+      for (const { mesh, layers } of this.current.items) {
+        center.setFromMatrixPosition(mesh.matrixWorld).applyMatrix4(camera.matrixWorldInverse)
+        const scale = (this.current.group.scale.x * focal) / Math.max(1, -center.z)
+        for (const layer of layers) sphereDetail(layer, layer.full.parameters.radius * scale)
+      }
+    }
     if (!this.target || still) {
       renderer.render(this.scene, camera)
       return
@@ -433,7 +469,10 @@ export class Space {
       const path = distance ? orbit(distance) : null
       if (path) group.add(path)
       group.add(mesh)
-      const item = { name, mesh, distance, angle, incl, r, isStar, path, parent }
+      const layers = [mesh, ...mesh.children]
+        .filter((m) => m.geometry?.isBufferGeometry && m.geometry.type === 'SphereGeometry')
+        .map((m) => ({ mesh: m, full: m.geometry, levels: new Map() }))
+      const item = { name, mesh, layers, distance, angle, incl, r, isStar, path, parent }
       items.push(item)
       return item
     }
@@ -496,7 +535,14 @@ export class Space {
     group.updateMatrixWorld()
   }
   dispose() {
-    for (const { group } of this.groups.values()) disposeTree(group)
+    for (const { group, items } of this.groups.values()) {
+      for (const item of items)
+        for (const { mesh, full, levels } of item.layers) {
+          mesh.geometry = full
+          for (const level of levels.values()) level.dispose()
+        }
+      disposeTree(group)
+    }
     if (this.target) {
       this.target.dispose()
       disposeTree(this.blit)

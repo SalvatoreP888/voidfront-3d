@@ -7,7 +7,7 @@ const ribbonVertex = `
  attribute vec3 tail;
  attribute vec3 head;
  attribute vec3 tint;
- attribute vec2 power;
+ attribute vec3 power;
  varying vec3 c;
  varying vec3 p;
  uniform vec2 viewport;
@@ -27,7 +27,7 @@ const ribbonVertex = `
    // Interpolate the signed lateral offset and width in pixels. The
    // perspective divide cancels in their ratio even when a ribbon reaches
    // the width cap at one endpoint. Ordinary UVs show a diagonal seam.
-   p=vec3(uv.x,(2.*uv.y-1.)*w*v.w,w*v.w);
+   p=vec3(mix(uv.x,.84,power.z),(2.*uv.y-1.)*w*v.w,w*v.w);
    gl_Position=v;
  }`
 const ribbonFragment = `
@@ -60,8 +60,7 @@ export class Ribbons {
     g.attributes = quad.attributes
     this.max = max
     for (const key of ['tail', 'head', 'tint', 'power']) {
-      const n = key === 'power' ? 2 : 3
-      const attr = new T.InstancedBufferAttribute(new Float32Array(max * n), n)
+      const attr = new T.InstancedBufferAttribute(new Float32Array(max * 3), 3)
       attr.setUsage(T.DynamicDrawUsage)
       this[key] = attr
       g.setAttribute(key, attr)
@@ -83,12 +82,12 @@ export class Ribbons {
     scene.add(this.object)
     this.count = 0
   }
-  add(x, y, z, X, Y, Z, width, rgb, brightness = 1) {
+  add(x, y, z, X, Y, Z, width, rgb, brightness = 1, continuous = false) {
     if (this.count >= this.max) return
     const n = this.count++
     this.tail.setXYZ(n, x, y, z)
     this.head.setXYZ(n, X, Y, Z)
-    this.power.setXY(n, width, brightness)
+    this.power.setXYZ(n, width, brightness, Number(continuous))
     this.tint.setXYZ(n, rgb[0], rgb[1], rgb[2])
   }
   flush(w, h) {
@@ -213,9 +212,10 @@ export class Contacts {
         transparent: true,
         depthWrite: false,
         blending: T.NormalBlending,
-        uniforms: { height: { value: 720 } },
+        uniforms: { height: { value: 720 }, orbit: { value: 0 } },
         vertexShader: `
         attribute vec2 light;
+        uniform float orbit;
         uniform float height;
         varying vec4 tint;
         void main() {
@@ -225,10 +225,10 @@ export class Contacts {
           // At system scale a single pixel can contain dozens of engines.
           // Feather small lights without removing ships from the pick list.
           float detail=smoothstep(.08,.92,size);
-          gl_PointSize=clamp(size,1.29+.57*detail,6.);
+          gl_PointSize=clamp(size,1.29+.57*detail+.6*orbit,6.);
           float v=abs(light.y);
           vec3 side=light.y<0.?vec3(1.,.30,.095):vec3(.21,.75,1.);
-          tint=vec4(side*min(1.14,.48+v*.39+detail*.21),min(1.,v*(.58+.80*detail)));
+          tint=vec4(side*min(1.14,.48+v*.39+detail*.21+.15*orbit),min(1.,v*(.58+.80*detail+.19*orbit)));
         }`,
         fragmentShader: `
         varying vec4 tint;
@@ -252,10 +252,11 @@ export class Contacts {
     a[p + 3] = r
     a[p + 4] = side ? -power : power
   }
-  flush(h) {
+  flush(h, orbit = 0) {
     const g = this.object.geometry
     g.setDrawRange(0, this.count)
     this.object.material.uniforms.height.value = h
+    this.object.material.uniforms.orbit.value = orbit
     if (this.count) {
       this.buffer.clearUpdateRanges()
       this.buffer.addUpdateRange(0, 5 * this.count)

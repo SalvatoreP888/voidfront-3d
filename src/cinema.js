@@ -35,6 +35,15 @@ const captioned = new Set([
   'Screen',
   'Reserve',
   'Reentry',
+  'Formation',
+  'Command',
+  'Armada',
+  'Runway',
+  'Launch',
+  'Convoy',
+  'Dogfight',
+  'Strike',
+  'Loss',
 ])
 export function stamp(view, b) {
   const tag = document.getElementById('location')
@@ -60,7 +69,7 @@ export function stamp(view, b) {
   }
   const selector = document.querySelector('[data-key=filmFront]')
   const cut = document.querySelector('.film-controls [data-act=cut]')
-  cut.hidden = b.contact < 0
+  cut.hidden = b.contact < 0 && b.tick < b.a.enter[b.flag[0]] + 593
   selector.hidden = b.contact < 0
   if (!selector.hidden && document.activeElement !== selector) {
     const current = view.mode === 'Director' ? view.pinnedFront : -2

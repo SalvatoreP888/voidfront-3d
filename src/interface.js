@@ -14,6 +14,10 @@ export const logo = `<svg role="img" aria-label="Voidfront 2" viewBox="0 0 662 6
 const icons = {
   battle:
     'M2 2l5 1 12 12-4 4L3 7z M13 21l8-8m-4 4 5 5M14 7l4-4 4-1-1 5-4 4M3 13l8 8m-4-4-5 5m5-2 4-4',
+  flagship: 'M4 21V3m1 1 7-2 8 3-1 10-7-3-7 2M3 21h5',
+  flight: 'M1 15l3-6 3 6-3-1zM8 10l4-8 4 8-4-2zM17 15l3-6 3 6-3-1zM8 22l4-8 4 8-4-2z',
+  measure: 'M2 7h20v10H2zM6 7v5m4-5v3m4-3v5m4-5v3',
+  register: 'M2 4h20v16H2zM6 8h2m3 0h7M6 12h2m3 0h7M6 16h2m3 0h7',
   fleet: 'M12 2l5 11-5-3-5 3zM5 12l4 10-4-2-4 2zM19 12l4 10-4-2-4 2z',
   yard: 'M13 7a6 6 0 0 0-8-5l4 4-3 3-4-4a6 6 0 0 0 7 8l9 9 4-4-9-9zM14 15l4 4',
   log: 'M4 3h16v18H4z M8 8h8M8 12h8M8 16h4',

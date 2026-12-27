@@ -4,17 +4,22 @@ import {
   frontOrder,
   depots,
   bases,
+  fleetMix,
+  fleetMixes,
   scales,
   stationDrop,
+  warDuration,
   systemNames,
 } from './simulation/theater.js'
-import { teams, total, doctrines, factions, formations } from './catalog.js'
+import { teams, total, roster, doctrines, factions, formations } from './catalog.js'
 import { assetsReady } from './assets.js'
 import { disposeTree, sphere } from './render/space.js'
 import { studioRenderer } from './render/models.js'
-import { button, choose, libraryTitle, primary, stripe, time, tool } from './interface.js'
+import { button, choose, options, libraryTitle, primary, stripe, time, tool } from './interface.js'
 import { shipAt, live } from './render/camera.js'
+import { flightLead } from './render/flights.js'
 
+import { travelLabel } from './shipwatch.js'
 import { tacticalHUD, updateScope, strategicLayer } from './front-map.js'
 import { activeFronts, advancingSide } from './simulation/fronts.js'
 
@@ -31,6 +36,33 @@ const tactics = ['Hold gunnery range', 'Close to short range', 'Keep more distan
 const deployment = ['reinforce the center', 'cover the front', 'favor the flanks']
 export function battlePlan(fleet) {
   return tactics[fleet.stance] + ' and ' + deployment[fleet.formation] + '.'
+}
+function mixChoice(f, i) {
+  const mix = fleetMix(f)
+  const label = f.custom.some((v) => v.count) ? 'Stock mix' : 'Fleet mix'
+  const custom = mix === -1 ? '<option value="-1" selected disabled>Custom</option>' : ''
+  return `<label class="fleet-mix">${label}<select data-key="fleetMix${i}" aria-label="${i ? 'East' : 'West'} Gate ${label.toLowerCase()}" ${f.counts.some(Boolean) ? '' : 'disabled'}>${custom}${options(
+    fleetMixes.map((v) => v.name),
+    mix,
+  )}</select></label>`
+}
+export function shipTotals(config) {
+  const hulls = config.fleets.flatMap(roster)
+  const strength = (kind, label) => {
+    const n = hulls.reduce((sum, row) => sum + (row.bp.kind === kind ? row.count : 0), 0)
+    return fmt(n) + ' ' + label + (n === 1 ? '' : 's')
+  }
+  const size = config.fleets.reduce((n, f) => n + total(f), 0)
+  return (
+    strength(0, 'fighter') +
+    ' · ' +
+    strength(7, 'flagship') +
+    '<br>' +
+    strength(6, 'carrier') +
+    ' · ' +
+    strength(5, 'battleship') +
+    (size >= 65536 ? '<br><span>Stress test · May run below real time.</span>' : '')
+  )
 }
 export function briefing(config, seed) {
   const count = config.fleets.map(total)
@@ -56,15 +88,15 @@ export function briefing(config, seed) {
         .map(
           (f, i) => `<article style="--side:${teams[i]}">
         <div class="row"><b>${fmt(count[i])} ships</b><span class="grow"></span><small>${['West Gate', 'East Gate'][i]}</small></div>
-        <div class="warchoices">${choose('Faction', 'nation' + i, names, f.faction)}${choose('Doctrine', 'stance' + i, doctrines, f.stance)}${choose('Formation', 'formation' + i, formations, f.formation)}${choose('Reinforcements', 'waves' + i, ['None', '1 wave', '2 waves', '3 waves'], f.waves)}</div>
+        <div class="warchoices">${mixChoice(f, i)}${choose('Faction', 'nation' + i, names, f.faction)}${choose('Doctrine', 'stance' + i, doctrines, f.stance)}${choose('Formation', 'formation' + i, formations, f.formation)}${choose('Reinforcements', 'waves' + i, ['None', '1 wave', '2 waves', '3 waves'], f.waves)}</div>
       <p id="plan${i}" class="doctrine" aria-live="polite">${battlePlan(f)}</p></article>`,
         )
         .join('')}
       <div class="scale"><div class="eyebrow">${stripe} Starting strength</div><strong>${fmt(ships)}</strong><small>ships across both fleets</small>
       <div>${scales.map((value, i) => button('scale-' + i, fmt(value), '', ships === value ? 'active' : '', `aria-pressed="${ships === value}"`)).join('')}</div>
-      <p>${ships >= 65536 ? 'Stress test · Heavy battles may run slower than real time.' : 'Select a size for balanced fleets or edit individual rosters.'}</p></div>
+      <p aria-live="polite">${shipTotals(config)}</p></div>
     </div>
-    <div class="actions"><p>Hold both gates and Concord for 5 mission minutes or wipe out the enemy.<br>At 01:45:00, the fleet with the most points wins.</p><span class="grow"></span>${seed}${primary('launch', 'Launch war', 'play')}</div>
+    <div class="actions"><p>Hold both gates and Concord for 5 mission minutes or wipe out the enemy.<br>At ${time(warDuration * 60)}, the fleet with the most points wins.</p><span class="grow"></span>${seed}${primary('launch', 'Launch war', 'play')}</div>
   </section>`
   )
 }
@@ -211,7 +243,7 @@ export function updateRoute(b, view, skipping) {
     : b.firstArrival.every((x) => x < 0)
       ? 'Fleets assembling'
       : b.contact < 0
-        ? 'Deploying to Alpha Centauri'
+        ? travelLabel(b, view) || 'Crossing Alpha Centauri'
         : ''
   const phase = $('phase')
   if (b.contact >= 0) {
@@ -257,6 +289,13 @@ export function updateRoute(b, view, skipping) {
       if (travel) label += ' · ' + fmt(travel) + ' in transit'
     }
   }
+  if (
+    b.contact >= 0 &&
+    !Math.max(...b.hold) &&
+    !b.wings[b.a.group[view.follow]]?.operation &&
+    (view.mode === 'Follow' || view.mode === 'Chase')
+  )
+    label = travelLabel(b, view) || label
   if (skipping) label = 'Advancing to contact'
   phase.textContent = label
   const skip = document.querySelector('[data-act="contact"]')
@@ -267,7 +306,7 @@ export function updateRoute(b, view, skipping) {
 }
 export function warMap(b) {
   return `<section class="war-map">
-    <div class="map-tools"><div class="row"><small>Mission ${time(b.tick)}</small><small>Ceasefire ${time(210 * 60)}</small></div>
+    <div class="map-tools"><div class="row"><small>Mission ${time(b.tick)}</small><small>Ceasefire ${time(warDuration * 60)}</small></div>
       <div class="row planning">${button('plan', 'Dispatch wings', 'route')}${button('timeline', 'Timeline', 'log')}</div>
     </div>
     <div class="map-body"><div>
@@ -387,7 +426,7 @@ export function labels(b, view) {
       container.append(el)
     }
     el.style.display = ''
-    el.className = wing ? 'wing-marker' : drawRing ? 'outline' : ''
+    el.className = wing ? 'wing-marker' : drawRing === 'sight' ? 'sight' : drawRing ? 'outline' : ''
     el.style.color = color
     el.style.width = el.style.height = dy * 2 + 'px'
     el.style.transform = 'translate(' + Math.round(px - dy) + 'px,' + Math.round(py - dy) + 'px)'
@@ -420,6 +459,25 @@ export function labels(b, view) {
         focus.has(id),
         -1,
         wing,
+      )
+    }
+  }
+  // A single, unambiguous target in the manual fighter camera. Keep the
+  // Director and clean captures free of sights. Orders have their own tags.
+  if (b.war && !view.selected.length && b.a.flight[tracked] && live(b, tracked)) {
+    const a = b.a
+    const lead = view.division ? flightLead(b, tracked) : tracked
+    const enemy = a.target[lead]
+    if (live(b, enemy) && enemy !== view.hover && a.system[enemy] === view.system) {
+      const time = view.fleet.lead
+      tag(
+        a.x[enemy] + a.vx[enemy] * time,
+        a.z[enemy] + a.vz[enemy] * time,
+        a.y[enemy] + a.vy[enemy] * time,
+        b.name(enemy),
+        teams[a.side[enemy]],
+        a.r[enemy],
+        'sight',
       )
     }
   }

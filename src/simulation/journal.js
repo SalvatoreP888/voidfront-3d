@@ -1,7 +1,7 @@
 import { LIVE, DROP } from './theater.js'
 
 // Keep a tactical trace, not full actor snapshots. Each contact uses a single
-// word (15-bit x, 15-bit y and faction). The complete war stays under 2 MiB.
+// word (15-bit x, 15-bit y and faction). The complete war stays under 3 MiB.
 function trace(w) {
   const a = w.a,
     step = Math.max(1, Math.ceil(w.n / 2048))
@@ -93,4 +93,14 @@ export function rewind(w, orders, tick, until = Infinity) {
     return true
   }
   return false
+}
+
+// A highlighted event replays from a short lead-in. The tactical branch
+// stays on the time the player actually selected on the chart.
+export function highlight(event, earliest) {
+  if (!event?.camera) return null
+  const { kind, hero, enemy } = event.camera
+  const tick = event.tick
+  const from = Math.max(earliest, tick - (kind === 'Loss' ? 360 : 165))
+  return { kind, hero, enemy, tick, from, front: event.sector }
 }

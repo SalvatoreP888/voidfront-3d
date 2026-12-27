@@ -18,7 +18,7 @@ const number = async (sel) => Number((await text(sel)).replaceAll(',', ''))
 const open = () => 'http://127.0.0.1:' + server.address().port + '/'
 try {
   await mkdir('evidence', { recursive: true })
-  p.setDefaultTimeout(180000)
+  p.setDefaultTimeout(420000)
   await p.setViewport({ width: 1728, height: 972 })
   await p.goto(open())
   await p.setOfflineMode(true)
@@ -28,10 +28,12 @@ try {
   await click('launch')
   await battleStarted()
   assert.equal((await number('#fleet0')) + (await number('#fleet1')), 250000)
+  console.log('Muster', await text('#time'), '· 250,000 ships')
   await click('contact')
   await p.waitForFunction(() => document.querySelector('[data-act=contact]')?.hidden)
+  console.log('First fire', await text('#time'), '·', await number('#sys1'), 'in Centauri')
   await p.waitForFunction(() => {
-    if (document.querySelector('#time').textContent < '00:11:29') return false
+    if (document.querySelector('#time').textContent < '00:54:30') return false
     document.querySelector('[data-act=pause]').click()
     return true
   })

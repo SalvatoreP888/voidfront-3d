@@ -100,10 +100,13 @@ export function routePlan(war, side, source, value) {
     ships += g.alive - g.disabled
     departureTotal += (g.waiting ? g.arrival / g.waiting : war.tick) * (g.alive - g.disabled)
   }
-  // ETA is an estimate to weapons range. Battle damage and motion of the
+  // Estimate time to the edge of the 11,100-unit arrival sphere. Battle damage and motion of the
   // objective can change it after launch.
+  const travel =
+    groups.reduce((sum, g) => sum + (g.alive - g.disabled) / war.wings[g.index].cruise, 0) / ships
   const eta = Math.round(
-    departureTotal / ships + 60 * (distance / (cruiseSpeed * 1.047) + (via ? 0.25 : -0.25)),
+    departureTotal / ships +
+      60 * ((Math.max(0, distance - 11100) * travel) / cruiseSpeed + (via ? 1.8 : 1.05)),
   )
   return {
     side,

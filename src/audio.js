@@ -269,9 +269,22 @@ export class Sound {
     const warp = id >= 3
     const battle = b.war ? id === 1 && b.contact >= 0 : b.shots.length > 0
     const close = view.distance < 1060
+    const helm = view.mode === 'Chase' || view.mode === 'Follow' ? view.follow : view.subject
+    const fighter = b.war && close && b.a.flight[helm] > 0
+    const capital = b.war && b.a.r[helm] > 135 && view.distance < 2350
     this.bed('idle', warp ? 0.062 : 0.1, warp ? 0.68 : 0.44, 290)
-    this.bed('drive', close ? 0.109 : 0.048, warp ? 0.78 : close ? 0.52 : 0.37, 520)
-    this.bed('thrust', warp ? 0.51 : battle ? 0.24 : close ? 0.19 : 0.065, warp ? 1.15 : 0.73, 1250)
+    this.bed(
+      'drive',
+      capital ? 0.173 : close ? 0.109 : 0.048,
+      warp ? 0.78 : fighter ? 0.83 : capital ? 0.33 : close ? 0.52 : 0.37,
+      520,
+    )
+    this.bed(
+      'thrust',
+      warp ? 0.51 : battle ? 0.24 : close ? 0.19 : 0.065,
+      warp ? 1.15 : fighter ? 1.24 : capital ? 0.54 : 0.73,
+      1250,
+    )
     this.bed('spool', warp ? 0.27 : id !== 1 && b.war ? 0.087 : 0.018, warp ? 0.89 : 0.35, 1550)
     if (id !== this.lastSystem) {
       if (warp || this.lastSystem >= 3) {
@@ -288,12 +301,33 @@ export class Sound {
       this.flyCut !== shot &&
       shot.u > 0.27 &&
       shot.u < 0.63 &&
-      ['Gate', 'Pass', 'Approach'].includes(shot.kind)
+      ['Gate', 'Pass', 'Approach', 'Formation', 'Flyby', 'Dogfight'].includes(shot.kind)
     ) {
-      const sign = shot.kind === 'Pass' ? 1 : -1
+      const sign = shot.kind === 'Pass' ? 1 : -shot.sign
       this.flyCut = shot
-      this.play('flyby', 0.52, 0.83, -sign * 0.88, 'ambience', 2.13, 4100, 0, sign * 0.92)
+      this.play(
+        'flyby',
+        fighter ? 0.32 : 0.52,
+        fighter ? 1.32 : 0.83,
+        -sign * 0.88,
+        'ambience',
+        2.13,
+        4100,
+        0,
+        sign * 0.92,
+      )
       this.play('drive', 0.24, 0.71, -sign * 0.42, 'ambience', 1.45, 1160, 0.11, sign * 0.56)
+    }
+    if (fighter && b.a.hangar[helm] && b.a.enter[helm] !== this.last.launch) {
+      // The magnetic latch, engines and following pair cross the field
+      // in sequence. Time the cue to the observed aircraft on its rail.
+      const pan = Math.sign(b.a.rallyY[helm])
+      this.last.launch = b.a.enter[helm]
+      this.play('metal', 0.24, 0.78, -pan * 0.31, 'ambience', 0.52, 1900)
+      this.pressure(t + 0.04, 0.14, 'ambience')
+      this.play('spool', 0.24, 1.4, pan * 0.28, 'ambience', 1.22, 3200, 0.08)
+      this.play('thrust', 0.44, 1.25, -pan * 0.41, 'ambience', 1.37, 4000, 0.23, pan * 0.65)
+      this.play('flyby', 0.36, 1.65, pan * 0.8, 'ambience', 1.45, 3100, 0.66, -pan * 0.73)
     }
     if (shot?.round) {
       const p = shot.round
@@ -399,7 +433,18 @@ export class Sound {
         this.play('rumble', 0.46 * Math.sqrt(v), vary(0.86), p * 0.51, 'combat', 2.15, 0, 0.04)
         this.play('metal', v * 0.33, vary(0.68), p, 'combat', 0.58, 2600, 0.11)
       } else if (k === 'gun') {
-        const heavy = !far && e.size > 38 && e.distance < 850
+        const heavy = !far && e.size > 38 && e.distance < 980
+        if (e.size < 4) {
+          // A short, light paired report leaves headroom for naval guns.
+          this.last[k] = t + vary(far ? 0.41 : 0.19)
+          const spore = e.type === 'acid'
+          const key = spore ? 'spore' : 'laser'
+          const pitch = spore ? 0.85 : 1.31
+          const burst = v * (spore ? 0.117 : 0.185)
+          this.play(key, burst, vary(pitch), p, 'combat', 0.22, cutoff)
+          this.play(key, burst * 0.73, vary(pitch), p * 0.91, 'combat', 0.19, cutoff, 0.067)
+          continue
+        }
         // Leave room between distant reports. At the battery itself, the
         // weight of the deck comes through after the initial crack.
         this.last[k] = t + vary(heavy ? 0.158 : far ? 0.46 : 0.235) + Math.random() * 0.076

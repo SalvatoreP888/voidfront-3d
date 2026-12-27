@@ -20,7 +20,7 @@ const white = '#edf5ff'
 const paint = (n) => (n.owner ? teams[(n.owner + 1) / 2] : white)
 const hot = (war, n) => war.tick - n.last < 120
 const width = gateX * 2.28
-const height = 238000
+const height = 476000
 const plots = new WeakMap()
 const sites = [...frontOrder, 0, 2, ...depots]
 
@@ -32,7 +32,7 @@ export function tacticalHUD() {
       <button data-act="nextFront" title="Cycle active battles (N)"><strong></strong><small></small></button>
       <canvas class="radar" aria-label="Live Alpha Centauri front. Click a battle to follow it."></canvas>
       <div class="local-counts"><span></span><small>On station</small><span></span></div>
-      <div class="local-counts pressure" title="Based on hull, shields, distance from the line and doctrine" hidden><span></span><small>Pressure</small><span></span></div>
+      <div class="local-counts pressure" title="Based on hull, shields, distance, doctrine and flagship support" hidden><span></span><small>Pressure</small><span></span></div>
     </section>`
 }
 
@@ -179,6 +179,23 @@ export function radar(canvas, war, selected = -1, large = false, preview = null)
   ctx.setLineDash([3, 3])
   line(ctx, 0, h / 2, w, h / 2, '#8fb0c080')
   ctx.setLineDash([])
+  if (war.contact < 0 && war.wings) {
+    for (const side of [0, 1]) {
+      const origin = war.nodes[side * 2]
+      const target = war.nodes[selected]
+      if (target && target.id !== 0 && target.id !== 2 && target.assigned[side]) {
+        ctx.lineWidth = 1
+        ctx.setLineDash([3, 3])
+        line(
+          ctx,
+          ...project(origin.x, origin.y),
+          ...project(target.line, target.y),
+          teams[side] + '87',
+        )
+        ctx.setLineDash([])
+      }
+    }
+  }
   const a = war.a
   const skip = Math.max(1, Math.ceil(war.n / (large ? 11200 : 4400)))
   for (let i = 0; i < war.n; i += skip) {
@@ -199,7 +216,7 @@ export function radar(canvas, war, selected = -1, large = false, preview = null)
   for (const id of depots) {
     const n = war.nodes[id]
     const gate = war.nodes[n.x < 0 ? 0 : 2]
-    const supplied = gate.owner === Math.sign(n.x) && n.owner === gate.owner
+    const supplied = n.owner === Math.sign(n.x)
     if (!supplied) continue
     ctx.setLineDash([2, 3])
     ctx.lineWidth = 0.85
@@ -279,20 +296,44 @@ export function updateScope(war, view, skipping) {
   if (!scope) return
   scope.hidden =
     skipping ||
-    war.contact < 0 ||
+    war.firstArrival.every((t) => t < 0) ||
     view.system !== 1 ||
     view.distance > 48000 ||
     !!view.selected.length ||
     view.radar === false
   const next = document.querySelector('[data-act="cycle"]')
   if (next) next.hidden = skipping || war.contact < 0
-  if (skipping || war.contact < 0 || view.system !== 1 || view.distance > 48000) return -1
+  if (skipping || view.system !== 1 || view.distance > 48000) return -1
   const { x, y, z } = view.focus
   const id =
     view.front >= 0 && (view.mode === 'Front' || view.mode === 'Director')
       ? view.front
       : closestFront(war, x, z, y)
+  if (war.contact < 0) {
+    if (!scope.hidden) {
+      const ship = view.mode === 'Follow' || view.mode === 'Chase' ? view.follow : view.subject
+      const group = war.wings[war.a.group[ship]]
+      const current = group ? group.site : 1
+      const title = scope.querySelector('button')
+      title.dataset.act = 'map'
+      title.title = 'Open the war map (M)'
+      scope.querySelector('strong').textContent = frontNames[current]
+      scope.querySelector('small').textContent = 'Approach'
+      const counts = scope.querySelector('.local-counts')
+      const pair = counts.querySelectorAll('span')
+      counts.querySelector('small').textContent = 'Assigned'
+      pair[0].textContent = fmt(war.nodes[current].assigned[0])
+      pair[1].textContent = fmt(war.nodes[current].assigned[1])
+      scope.querySelector('.pressure').hidden = true
+      radar(scope.querySelector('canvas'), war, current)
+    }
+    return -1
+  }
   if (scope.hidden) return id
+  const title = scope.querySelector('button')
+  title.dataset.act = 'nextFront'
+  title.title = 'Cycle active battles (N)'
+  scope.querySelector('.local-counts small').textContent = 'On station'
   const n = war.nodes[id]
   scope.querySelector('strong').textContent = frontNames[id]
   scope.querySelector('small').textContent = activeFronts(war).length + ' live · N ›'
@@ -303,6 +344,11 @@ export function updateScope(war, view, skipping) {
   const balance = scope.querySelector('.pressure')
   balance.hidden = share === null
   if (share !== null) {
+    for (const side of [0, 1]) {
+      const bonus = n.command[side] > 0
+      pair[side + 2].classList.toggle('command-bonus', bonus)
+      pair[side + 2].title = bonus ? 'Flagship on station · +12% pressure' : ''
+    }
     pair[2].textContent = share + '%'
     pair[3].textContent = 100 - share + '%'
     balance.style.setProperty('--split', share + '%')

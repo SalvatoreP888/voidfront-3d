@@ -1,13 +1,13 @@
-use super::{advance, squared, Ships, LIVE};
+use super::{advance, squared, Goal, Ships, LIVE};
 
 // The combat grid is sparse, particularly in deep space. Reserve addresses
 // for the whole volume but only touch lists that contained ships last scan.
 // Cell size exceeds the longest battery range. Each coordinate has a guard
 // band so all 27 neighboring cells are valid, even for boundary move orders.
-const W: i32 = 184;
-const H: i32 = 140;
-const D: i32 = 36;
-const CELL: f32 = 2048.0;
+const W: i32 = 240;
+const H: i32 = 182;
+const D: i32 = 26;
+const CELL: f32 = 3072.0;
 const VOLUME: usize = (W * H * D) as usize;
 const FINE: usize = 1 << 18;
 const NEIGHBORS: [i32; 27] = neighbors();
@@ -117,8 +117,12 @@ impl Grid {
             bin.end += 1;
         }
     }
+    #[inline(always)]
+    pub fn contested(&self, i: usize) -> bool {
+        self.bins[self.lookup[self.boxes[i] as usize] as usize].enemies != 0
+    }
     #[inline]
-    pub fn choose(&self, a: &Ships, i: usize, tick: i32) -> i32 {
+    pub fn choose(&self, a: &Ships, goals: &[Goal], i: usize, tick: i32) -> i32 {
         let cell = self.boxes[i];
         if cell == 0 {
             return -1;
@@ -129,7 +133,10 @@ impl Grid {
         }
         let enemy = (cell ^ 1) as i32;
         let (x, y, z) = (a.x[i], a.y[i], a.z[i]);
-        let mut nearest = 2310.0 * 2310.0;
+        let mut nearest = f32::INFINITY;
+        let interceptor = a.flight[i] > 0;
+        let heavy = a.r[i] > 41.0;
+        let samples = if heavy { 9 } else { 5 };
         let mut id = -1;
         let mut salt = ((i + 1) as u32)
             .wrapping_mul(2654435761)
@@ -141,8 +148,8 @@ impl Grid {
             let bin = self.bins[key];
             let base = bin.end - bin.count;
             // Deterministic bounded sampling, also for a 125,000 ship pile-up.
-            for h in 0..bin.count.min(4) {
-                let index = if bin.count <= 4 {
+            for h in 0..bin.count.min(samples) {
+                let index = if bin.count <= samples {
                     h
                 } else {
                     advance(&mut salt) as usize % bin.count
@@ -152,8 +159,32 @@ impl Grid {
                     continue;
                 }
                 let d = squared(a.x[j] - x, a.y[j] - y, a.z[j] - z);
-                if d < nearest {
-                    nearest = d;
+                if d >= 2310.0 * 2310.0 {
+                    continue;
+                }
+                // Interceptors engage the screen. Battleship directors
+                // prefer a hull worth a broadside over a single fast flyby.
+                let score = if interceptor
+                    && a.flight[j] == 0
+                    && a.r[j] < 18.0
+                    && goals[a.group[j] as usize].strike >= 0.0
+                {
+                    // Intercept an incoming bomber before its torpedo run.
+                    d * 0.21
+                } else if interceptor && a.flight[j] == 0 {
+                    d + 340.0 * 340.0
+                } else if heavy && a.flight[j] > 0 {
+                    d + 1260.0 * 1260.0
+                } else if heavy && a.r[j] > 245.0 {
+                    // Concentrate heavy batteries on an exposed command ship.
+                    d * 0.28
+                } else if heavy && a.r[j] > 70.0 {
+                    d * 0.61
+                } else {
+                    d
+                };
+                if score < nearest {
+                    nearest = score;
                     id = j as i32;
                 }
             }
@@ -171,7 +202,7 @@ impl Grid {
         let oy = ((step * 113) & 511) as f32;
         let oz = ((step * 47) & 511) as f32;
         for i in 0..n {
-            if a.phase[i] != LIVE {
+            if a.phase[i] != LIVE || a.hangar[i] != 0 {
                 continue;
             }
             let x = a.x[i] + a.vx[i] * 0.42;
@@ -193,7 +224,15 @@ impl Grid {
                 let mut dz = z - a.z[b] - a.vz[b] * 0.42;
                 let d2 = squared(dx, dy, dz);
                 let r = a.r[i] + a.r[b];
-                let clearance = 148.0 + r * 1.45;
+                let clearance = if a.flight[i] != 0 || a.flight[b] != 0 {
+                    if a.flight[i] == a.flight[b] {
+                        r + 7.0
+                    } else {
+                        r + 21.0
+                    }
+                } else {
+                    83.0 + r * 1.16
+                };
                 if d2 > clearance * clearance {
                     continue;
                 }

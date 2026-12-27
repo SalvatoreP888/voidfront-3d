@@ -54,6 +54,13 @@ pub extern "C" fn project(
     let f = &mut w.frame;
     let a = &w.a;
     let e = f.matrix;
+    // A catapult camera travels along the deck, inside the carrier's
+    // bounding sphere. Keep the ship that actually launched this fighter.
+    let parent = if (hero as usize) < n {
+        a.hangar[hero as usize] - 1
+    } else {
+        -1
+    };
     let mut near = 0;
     let mut points = 0;
 
@@ -89,10 +96,12 @@ pub extern "C" fn project(
         let depth = e[3] * x + e[7] * y + e[11] * z + e[15];
         // The deck lens intentionally sits inside the bounding sphere
         // of its own hull. Other ships still need safe near-plane clearance.
-        if (depth < 1.1 * r && i as u32 != hero) || depth < 1. {
+        let deck = i as i32 == parent;
+        if (depth < 1.1 * r && i as u32 != hero && !deck) || (depth < 1. && !deck) {
             continue;
         }
-        let key = i as u32 == hero || i as u32 == selected;
+        let depth = if deck { depth.max(1.) } else { depth };
+        let key = i as u32 == hero || i as u32 == selected || deck;
         if director && !key && depth < distance * 0.84 && depth < r * 12. {
             continue;
         }

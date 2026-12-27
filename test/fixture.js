@@ -11,6 +11,9 @@ const server = createServer((req, res) => {
 })
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
 const browser = await puppeteer.launch({
+  // Let the longest per-test wait (250k on CPU graphics) control its own
+  // timeout. Puppeteer's shorter transport timeout would fire mid-crossing.
+  protocolTimeout: 480000,
   executablePath: process.env.CHROME_BIN || '/usr/bin/chromium',
   args: ['--no-sandbox', process.env.NO_WEBGL ? '--disable-webgl' : '--enable-unsafe-swiftshader'],
 })

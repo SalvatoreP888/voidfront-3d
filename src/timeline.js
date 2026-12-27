@@ -1,7 +1,7 @@
 import { esc, icon, stripe, time } from './interface.js'
 import { teams, factions } from './catalog.js'
 import { War } from './simulation/war.js'
-import { historical, sample, rewind } from './simulation/journal.js'
+import { historical, sample, rewind, highlight } from './simulation/journal.js'
 import { frontNames } from './simulation/theater.js'
 import { radar, selectContact } from './front-map.js'
 
@@ -52,7 +52,7 @@ export function timeline(w, api) {
     </div>
     <div class="history-panel">
       <div class="plot-head"><h3>Events</h3><span>${fmt(events.length)}</span></div>
-      <div class="event-scroll">${events.map((e, i) => `<button data-event="${i}" style="--side:${teams[e.side] || '#f5e4c1'}"><time>${time(e.tick)}</time><span>${esc(e.text)}</span></button>`).join('')}</div>
+      <div class="event-scroll">${events.map((e, i) => `<button data-event="${i}" ${e.camera && !legacy ? 'data-camera="' + e.camera.kind + '"' : ''} style="--side:${teams[e.side] || '#f5e4c1'}"><time>${time(e.tick)}</time><span>${e.camera && !legacy ? icon('play') : ''}${esc(e.text)}</span></button>`).join('')}</div>
       <div class="chart-actions">
         <p>${legacy ? 'This war started in an earlier release. The map covers the time since you resumed. Start a new war to rewind.' : 'Watch replays your orders. Take command pauses here and lets you change what happens next.'}</p>
         <div class="scrub-buttons">${control('watch', 'Watch from here', 'cinema')}${control('branch', 'Take command', 'fleet')}</div>
@@ -73,6 +73,7 @@ export function timeline(w, api) {
   const list = get('.event-scroll')
   const axis = get('.graph i')
   let selected = null,
+    moment = null,
     map,
     job = 0
   const last = Math.max(1, end - start)
@@ -88,12 +89,12 @@ export function timeline(w, api) {
     .join('')
   const focus = get('#history-focus')
   const draw = () => radar(ring, map, Number(focus.value), true)
-  focus.oninput = draw
+  focus.oninput = () => select(index)
   ring.onclick = (e) => {
     if (!progress.hidden) return
     const value = selectContact(ring, e)
     focus.value = +focus.value === value ? '-1' : String(value)
-    draw()
+    select(index)
   }
   function select(i, marker = null, scroll = true) {
     index = i
@@ -124,11 +125,21 @@ export function timeline(w, api) {
       if (scroll) list.scrollTop = selected.offsetTop - list.clientHeight * 0.4
     }
     const final = source.finished && f.tick === end
-    for (const b of play.children) b.disabled = !!legacy || final
+    moment = legacy || marker === null ? null : highlight(events[marker], start)
+    const watch = get('[data-seek=watch]')
+    watch.disabled = !!legacy || (final && !moment)
+    get('[data-seek=branch]').disabled = !!legacy || final
+    watch.lastChild.textContent = moment
+      ? moment.kind === 'Loss'
+        ? 'Watch loss'
+        : 'Watch strike'
+      : 'Watch from here'
     if (!legacy)
-      get('.chart-actions p').textContent = final
-        ? 'The war is over at this point. Select an earlier moment to replay the final exchange.'
-        : 'Watch replays your orders. Take command pauses here and lets you change what happens next.'
+      get('.chart-actions p').textContent = moment
+        ? `Replay the ${moment.kind === 'Loss' ? 'last stand' : 'torpedo run'} from ${time(moment.from)}.${final ? '' : ' Take command at ' + time(f.tick) + '.'}`
+        : final
+          ? 'The war is over at this point. Select an earlier moment to replay the final exchange.'
+          : 'Watch replays your orders. Take command pauses here and lets you change what happens next.'
     draw()
   }
   function closest(t) {
@@ -152,7 +163,8 @@ export function timeline(w, api) {
   }
   async function load(movie) {
     const token = ++job
-    const tick = history[index].tick
+    const reel = movie ? moment : null
+    const tick = reel?.from ?? history[index].tick
     const valid = () => job === token && dialog.open && root.isConnected
     const advance = (at) => {
       get('progress').value = at / Math.max(tick, 1)
@@ -170,7 +182,7 @@ export function timeline(w, api) {
         if (!valid()) return
       }
       if (!valid()) return
-      await open(past, movie ? source : null, +focus.value)
+      await open(past, movie ? source : null, +focus.value, reel)
     } catch (e) {
       if (valid()) {
         busy(false)
@@ -195,7 +207,14 @@ export function timeline(w, api) {
       }
     }
   }
-  select(index)
+  const loss =
+    api.loss == null
+      ? -1
+      : events.findIndex((e) => e.camera?.kind === 'Loss' && e.camera.hero === api.loss)
+  if (loss >= 0) {
+    focus.value = String(events[loss].sector)
+    select(closest(events[loss].tick), loss)
+  } else select(index)
   const observer = new ResizeObserver(draw)
   observer.observe(ring)
   return () => {

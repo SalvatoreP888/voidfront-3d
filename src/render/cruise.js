@@ -1,40 +1,93 @@
 import * as T from 'three'
+import { shipLines } from './ship-lines.js'
+
+const tints = {
+  armor: [0.49, 0.04],
+  steel: [0.108, 0.02],
+  plate: [0.252, 0.08],
+  keel: [0.06],
+  glass: [0.04],
+  chitin: [[0.016, 0.011, 0.029], 0.035],
+  scale: [[0.102, 0.066, 0.12], 0.031],
+  bone: [[0.32, 0.177, 0.124], 0.025],
+  paint: [0.16, 0.9],
+  bronze: [[0.94, 0.29, 0.034]],
+  amber: [[0.93, 0.5, 0.22], 0, 1.35],
+  obsidian: [[0.009, 0.006, 0.023]],
+  blue: [0.26, 0.9, 0.48],
+  light: [0.65, 0.03, 0.33],
+  core: [0.26, 0.98, 1.05],
+}
 
 // Instanced secondary meshes keep a recognizable shape between the GLB and
 // point-sprite distances. Closed hulls with a top and underside support full orbit.
-export function cruiseHull(plan) {
+export function cruiseHull(key, tiny = false) {
+  const plan = key.split('-')[0]
   const positions = [],
     color = [],
     surface = []
   function face(a, b, c, value, paint = 0, hot = 0) {
     positions.push(...a, ...b, ...c)
     for (let j = 0; j < 3; j++) {
-      color.push(value * 0.75, value * 0.83, value)
+      if (Array.isArray(value)) color.push(...value)
+      else color.push(value * 0.75, value * 0.83, value)
       surface.push(paint, hot, 0)
     }
   }
-  function tube(segments, value, paint = 0, hot = 0) {
-    const rings = segments.map(([x, w, h, z = 0, y = 0]) => [
-      [x, y + h, z + w],
-      [x, y - h, z + w],
-      [x, y - h, z - w],
-      [x, y + h, z - w],
-    ])
+  // Beveled armor and a shaded underside keep even a forty-pixel
+  // cruiser from reading as a featureless rectangular prism.
+  function tube(segments, value, paint = 0, hot = 0, trim = false) {
+    const k = plan === 'hive' ? 0.42 : 0.67
+    const shape = trim
+      ? [
+          [1, 1],
+          [-1, 1],
+          [-1, -1],
+          [1, -1],
+        ]
+      : [
+          [k, 1],
+          [-k, 1],
+          [-1, k],
+          [-1, -k],
+          [-k, -1],
+          [k, -1],
+          [1, -k],
+          [1, k],
+        ]
+    const rings = segments.map(([x, w, h, z = 0, y = 0]) =>
+      shape.map(([v, u]) => [x, y + h * v, z + w * u]),
+    )
+    const shaded = (amount) =>
+      Array.isArray(value) ? value.map((v) => v * amount) : value * amount
     const a = rings[0],
       b = rings.at(-1)
-    face(a[2], a[1], a[0], value * 0.38, paint, hot)
-    face(a[0], a[3], a[2], value * 0.38, paint, hot)
-    face(b[0], b[1], b[2], value, paint, hot)
-    face(b[2], b[3], b[0], value, paint, hot)
+    for (let i = 1; i < shape.length - 1; i++) {
+      face(a[0], a[i + 1], a[i], shaded(0.56), paint, hot)
+      face(b[0], b[i], b[i + 1], value, paint, hot)
+    }
     for (let j = 1; j < rings.length; j++)
-      for (let k = 0; k < 4; k++) {
-        const prev = rings[j - 1],
-          next = rings[j],
-          l = (k + 1) % 4
-        const shade = k === 3 ? 1 : k === 1 ? 0.4 : 0.64
-        face(prev[k], prev[l], next[k], value * shade, paint, hot)
-        face(next[k], prev[l], next[l], value * shade, paint, hot)
+      for (let i = 0; i < shape.length; i++) {
+        const A = rings[j - 1],
+          B = rings[j],
+          next = (i + 1) % shape.length
+        const tint = shaded(0.76 + 0.16 * (shape[i][0] + shape[next][0]))
+        face(A[i], A[next], B[i], tint, paint, hot)
+        face(B[i], A[next], B[next], tint, paint, hot)
       }
+  }
+  function block(x, y, z, l, h, w, material) {
+    const [v, p, f] = tints[material]
+    tube(
+      [
+        [(x - l / 2) / 50, w / 100, h / 100, z / 50, y / 50],
+        [(x + l / 2) / 50, w / 100, h / 100, z / 50, y / 50],
+      ],
+      v,
+      p,
+      f,
+      true,
+    )
   }
   if (plan === 'relay') {
     // Match the silhouette of the full, counter-braced station even with the
@@ -75,122 +128,59 @@ export function cruiseHull(plan) {
       0.094,
       0.12,
     )
-  } else if (plan === 'hive') {
-    tube(
-      [
-        [-0.83, 0.14, 0.08],
-        [-0.46, 0.29, 0.17],
-        [-0.04, 0.2, 0.25],
-        [0.56, 0.158, 0.13],
-        [0.94, 0.019, 0.012],
-      ],
-      0.105,
-      0.084,
-    )
-    for (const s of [-1, 1]) {
-      tube(
-        [
-          [-0.86, 0.01, 0.01, s * 0.36, 0.21],
-          [-0.53, 0.14, 0.12, s * 0.21, 0.09],
-          [0.24, 0.099, 0.05, s * 0.14, 0.16],
-        ],
-        0.18,
-        0.1,
-      )
-      tube(
-        [
-          [-0.49, 0.19, 0.13, s * 0.31, 0],
-          [0.11, 0.15, 0.09, s * 0.44, 0.024],
-          [0.62, 0.063, 0.047, s * 0.39, 0],
-          [1, 0.008, 0.013, s * 0.21, -0.04],
-        ],
-        0.082,
-        0.15,
-      )
-      tube(
-        [
-          [-0.28, 0.04, 0.018, s * 0.49, 0.07],
-          [0.28, 0.028, 0.027, s * 0.51, 0.082],
-          [0.68, 0.009, 0.013, s * 0.41, 0.02],
-        ],
-        0.25,
-        0.68,
-        0.41,
-      )
-    }
   } else {
-    const fast = plan === 'scout'
-    tube(
-      [
-        [-0.9, 0.22, 0.08],
-        [-0.44, 0.255, 0.145],
-        [0.41, 0.134, 0.09],
-        [0.98, 0.047, 0.048],
-      ],
-      0.16,
-      0.026,
-    )
-    tube(
-      [
-        [-0.71, 0.14, 0.135],
-        [-0.24, 0.107, 0.25],
-        [0.37, 0.069, 0.11],
-        [0.68, 0.04, 0.09],
-      ],
-      fast ? 0.035 : 0.295,
-      0.036,
-    )
-    for (const s of [-1, 1]) {
-      if (fast) {
-        tube(
-          [
-            [-0.86, 0.08, 0.02, s * 0.56],
-            [-0.6, 0.29, 0.054, s * 0.31],
-            [0.34, 0.086, 0.037, s * 0.14],
-          ],
-          0.18,
-          0.12,
-        )
-        tube(
-          [
-            [-0.89, 0.081, 0.085, s * 0.34],
-            [-0.28, 0.066, 0.125, s * 0.29],
-            [0.41, 0.021, 0.039, s * 0.16],
-          ],
-          0.07,
-          0.2,
-        )
-      } else {
-        tube(
-          [
-            [-0.91, 0.105, 0.11, s * 0.25],
-            [-0.56, 0.124, 0.14, s * 0.27],
-            [0.13, 0.117, 0.105, s * 0.19],
-            [0.7, 0.06, 0.07, s * 0.119],
-          ],
-          0.315,
-          0.044,
-        )
-        tube(
-          [
-            [-0.67, 0.023, 0.024, s * 0.383, 0.02],
-            [-0.12, 0.023, 0.018, s * 0.34, 0.02],
-            [0.38, 0.01, 0.02, s * 0.231, 0],
-          ],
-          0.14,
-          0.77,
-          0.18,
-        )
-        tube(
-          [
-            [-0.65, 0.035, 0.1, s * 0.18, 0.12],
-            [-0.42, 0.025, 0.11, s * 0.18, 0.12],
-            [0.31, 0.013, 0.05, s * 0.11, 0.1],
-          ],
-          0.061,
-          0.069,
-        )
+    const part = (path, color) => {
+      const stations = path.map(([x, w, h, y = 0, z = 0]) => [
+        x / 50,
+        w / 50,
+        h / 50,
+        z / 50,
+        y / 50,
+      ])
+      if (!tiny) return tube(stations, ...tints[color])
+      // A closed, faceted low-detail hull for each subassembly. Keeping
+      // the separate rails, nacelles and outriggers makes negative space
+      // survive the transition to the smallest instanced level.
+      const [value, paint = 0, hot = 0] = tints[color]
+      const ridge = stations.map(([x, w, h, z, y]) => [
+        [x, y + h, z],
+        [x, y, z + w],
+        [x, y - h, z],
+        [x, y, z - w],
+      ])
+      const last = ridge.at(-1)
+      for (let i = 0; i < 4; i++) {
+        const j = (i + 1) % 4
+        const a = ridge[0][i]
+        const b = ridge[0][j]
+        const end = last[i]
+        const mid = ridge[Math.floor((ridge.length - 1) / 2)]
+        const c = mid[i],
+          d = mid[j]
+        if (ridge.length > 2) {
+          face(a, b, c, value, paint, hot)
+          face(c, b, d, value, paint, hot)
+        }
+        face(c, d, end, value, paint, hot)
+        face(end, d, last[j], value, paint, hot)
       }
+      face(ridge[0][2], ridge[0][1], ridge[0][0], value, paint, hot)
+      face(ridge[0][0], ridge[0][3], ridge[0][2], value, paint, hot)
+      face(last[0], last[1], last[2], value, paint, hot)
+      face(last[2], last[3], last[0], value, paint, hot)
+    }
+    shipLines(key.includes('-') ? key : key + '-4', part, tiny ? () => {} : part)
+    if (!tiny) accents(key, block)
+    if (key === 'hive-7') {
+      const hoop = new T.TorusGeometry(0.74, 0.048, 4, tiny ? 12 : 24)
+        .rotateY(Math.PI / 2)
+        .translate(-0.28, 0, 0)
+      const vertices = hoop.attributes.position
+      const at = (j) => [vertices.getX(j), vertices.getY(j), vertices.getZ(j)]
+      const triangles = hoop.index.array
+      for (let k = 0; k < triangles.length; k += 3)
+        face(at(triangles[k]), at(triangles[k + 1]), at(triangles[k + 2]), 0.09, 0.44, 0.2)
+      hoop.dispose()
     }
   }
   const g = new T.BufferGeometry()
@@ -199,4 +189,91 @@ export function cruiseHull(plan) {
   g.setAttribute('surface', new T.Float32BufferAttribute(surface, 3))
   g.computeVertexNormals()
   return g
+}
+
+// Small, high-contrast details at the same landmarks as the full models.
+// Keep this level cheap enough for whole flotillas in the medium lens.
+function accents(key, plate) {
+  const [family, number] = key.split('-')
+  const k = +number
+  for (const s of [-1, 1]) {
+    if (family === 'hive') {
+      const [length, aspect, base, level, top, tip] = [
+        [41, 3, -8, 6, 2, 16],
+        [34, 7, -7, 12, 2, 26],
+        [41, 5, -7, 10, 2, 24],
+        [32, 6, -6, 8, 2, 21],
+        [47, 8, -4, 10, 2, 29],
+        [58, 10, -5, 12, -5, 34],
+        [51, 12, -4, 15, -4, 34],
+        [57, 10, -9, 14, -3, 25],
+        [42, 19, 0, 22, 1, 34],
+        [48, 7, -21, 9, 1, 12],
+      ][k]
+      plate(tip, top, s * aspect * 0.56, k === 9 ? 36 : 7, k === 0 ? 1.7 : 3.3, 3.1, 'amber')
+      plate(base, level, aspect * s, length, 2.2, 3.7, 'obsidian')
+      plate(base, level + 0.42, aspect * s, length * 0.74, 1.87, 1.64, 'blue')
+      if (k > 0)
+        for (let j = 0; j < 3; j++) {
+          const x = base + (j - 1) * length * 0.31
+          plate(
+            x,
+            level - 1.33 - 1.3 * Math.abs(j - 1),
+            s * (aspect + 3),
+            length * 0.216,
+            3.8,
+            6.6,
+            'bone',
+          )
+        }
+      if (k === 6) plate(-10, -18, 14 * s, 18, 6, 5, 'amber')
+      if (k === 8) plate(0, 1, 31 * s, 36, 8, 5, 'bone')
+      if (k === 5 || k === 7) plate(-4, 0, 21 * s, 31, 7, 5, 'obsidian')
+    } else if (family === 'scout') {
+      const pod = k === 4 ? 28 : 14
+      plate(-18, 4, pod * s, 27, 5, 9, 'steel')
+      plate(-12, 7, pod * s, 5.6, 1.3, 9.1, 'paint')
+      if (k === 4) plate(12, -6, 13 * s, 24, 4.8, 7, 'armor')
+    } else if (family === 'aegis') {
+      if (k === 6) {
+        plate(0, 8, 24 * s, 91, 1.8, 14, 'keel')
+        plate(-6, 9, 24 * s, 47, 0.8, 0.88, 'light')
+        plate(29, 9, 24 * s, 13, 0.9, 1.33, 'bronze')
+        plate(-12, 1, 34 * s, 41, 4, 1, 'blue')
+      } else if (k === 3) {
+        plate(35, 7, 16 * s, 10, 3, 13, 'light')
+        plate(34, 9, 16 * s, 5, 1.1, 13, 'paint')
+        plate(45, 0, 15 * s, 2.1, 4.7, 10, 'keel')
+      } else if (k === 8) {
+        plate(0, 12, 28 * s, 23, 6, 11, 'armor')
+        plate(0, 15, 28 * s, 12, 3, 12, 'paint')
+        plate(1, 19, 13 * s, 32, 3.1, 9, 'steel')
+      } else if (k === 9) {
+        for (let j = 0; j < 5; j++) plate(j * 11 - 13, 0, s * 9, 4, 11, 12, 'steel')
+      } else {
+        const [x, y, z, l] =
+          k === 2
+            ? [-22, 6, 17, 18]
+            : k === 4
+              ? [-14, 8.5, 15, 36]
+              : k === 5
+                ? [-9, 11, 21, 54]
+                : [-3, 8, 13, 60]
+        plate(x, y, s * z, l, 3.2, 7, 'plate')
+        plate(x - 0.29 * l, y + 0.85, s * z, l * 0.16, 5.2, 9, k === 7 ? 'bronze' : 'paint')
+        plate(x, 0, s * (z + 6), l, 5.3, 2.43, 'steel')
+        plate(x, 0.4, s * (z + 7.21), l * 0.82, 0.88, 1.3, 'light')
+        if (k === 7) plate(x + 0.36 * l, y, s * z, 6, 6, 9, 'bronze')
+      }
+    }
+  }
+  if (family === 'aegis' && k !== 8) {
+    const height = [0, 0, 17, 14, 16, 24, 20, 19, 0, 10][k]
+    plate(k === 7 ? -18 : -13, height, 0, 12, 4.4, 10, 'steel')
+    plate(k === 7 ? -18 : -13, height + 2.54, 0, 7, 2.6, 7.8, 'armor')
+    if (k !== 9 && k !== 6)
+      for (let j = 0; j < (k === 5 ? 3 : 2); j++) {
+        plate(11 + j * 11, (k === 5 ? 14 : k === 2 ? 6 : 8) - j, 0, 6.5, 3.5, 7.21, 'keel')
+      }
+  }
 }

@@ -1,5 +1,12 @@
 import * as T from 'three'
 
+// Follow the same fragments in the explosion, manual camera and Director.
+export const wreckDrift = 0.18
+
+// Keep unrelated explosions out of the lens. A camera riding a 4-unit
+// interceptor can be only 14 units away at the instant the hull fails.
+export const effectNear = (size, subject) => Math.max(subject ? 1 : 28, size * 1.5)
+
 // Keep a triangle intact when a ship comes apart. Adjacent triangles on
 // opposite sides of a break need independent vertices. Only build this
 // version of the model once, the first time it breaks up near the camera.

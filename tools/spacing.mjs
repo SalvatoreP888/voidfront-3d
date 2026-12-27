@@ -51,7 +51,13 @@ function survivors() {
   for (let i = 0; i < size; i++) if (a.phase[i] !== DEAD) count++
   return count
 }
-advance(30)
+while (w.contact < 0 && !w.result) w.step()
+if (w.contact < 0) throw Error('War ended without a combat exchange')
+const firstFire = w.contact / 60
+// Compare like stages of the naval engagement even when builds have
+// different gate travel times. Keep samples on an integer second.
+const exchange = Math.ceil(firstFire) + 28
+advance(exchange)
 // Wing launches can reallocate the WASM position buffers during advance.
 const axes = [a.x, a.y, a.z]
 const sides = [[], []]
@@ -59,7 +65,12 @@ for (let i = 0; i < w.n; i++) if (a.phase[i] === LIVE) sides[a.side[i]].push(i)
 const trees = sides.map((ids) => tree(ids))
 const allies = [],
   enemies = [],
-  speed = []
+  speed = [],
+  flightGaps = [],
+  gunRanges = [],
+  fighterRanges = []
+const warships = sides.map((ids) => tree(ids.filter((i) => w.templates[a.type[i]].bp.kind >= 2)))
+const lineGaps = []
 for (const side of [0, 1]) {
   for (const i of sides[side]) {
     const site = w.nodes[w.wings[a.group[i]].site]
@@ -70,23 +81,38 @@ for (const side of [0, 1]) {
       const ally = nearest(trees[side], i)
       if (Number.isFinite(ally)) allies.push(Math.sqrt(ally))
     }
+    const kind = w.templates[a.type[i]].bp.kind
+    if (kind >= 2) {
+      const gap = nearest(warships[side], i)
+      if (Number.isFinite(gap)) lineGaps.push(Math.sqrt(gap))
+    }
+    if (a.flight?.[i] && a.lead[i] !== i && a.phase[a.lead[i]] === LIVE) {
+      const lead = a.lead[i]
+      flightGaps.push(Math.hypot(a.x[i] - a.x[lead], a.y[i] - a.y[lead], a.z[i] - a.z[lead]))
+    }
     const j = a.target[i]
-    if (
-      w.templates[a.type[i]].bp.kind < 2 ||
-      w.tick - a.fireAt[i] >= 84 ||
-      j < 0 ||
-      a.phase[j] !== LIVE
-    )
-      continue
+    if (w.tick - a.fireAt[i] >= 84 || j < 0 || a.phase[j] !== LIVE) continue
     const range = Math.hypot(a.x[i] - a.x[j], a.y[i] - a.y[j], a.z[i] - a.z[j])
-    if (range > 0 && range < 3000) speed.push(Math.hypot(a.vx[i], a.vy[i], a.vz[i]))
+    if (range > 0 && range < 3000) {
+      if (kind >= 2) {
+        speed.push(Math.hypot(a.vx[i], a.vy[i], a.vz[i]))
+        gunRanges.push(range)
+      }
+      if (kind === 0) fighterRanges.push(range)
+    }
   }
 }
 const report = {
   seed: w.config.seed,
   startingShips: size,
   firstFire: w.contact / 60,
-  at30Seconds: {
+  exchange: {
+    seconds: exchange,
+    medianEscortDistanceToLeader: median(flightGaps),
+    medianWarshipSpacing: median(lineGaps),
+    medianWarshipRange: median(gunRanges),
+    medianFighterRange: median(fighterRanges),
+    fighterSample: fighterRanges.length,
     activeSample: enemies.length,
     medianNearestAlly: median(allies),
     medianNearestEnemy: median(enemies),
@@ -96,8 +122,7 @@ const report = {
     medianFiringShipSpeed: median(speed),
   },
 }
-advance(45)
-report.originalShipsAliveAt45 = survivors()
-advance(60)
-report.originalShipsAliveAt60 = survivors()
+report.originalShipsAliveAtSample = survivors()
+advance(exchange + 30)
+report.originalShipsAlive30SecondsLater = survivors()
 console.log(JSON.stringify(report, null, 2))

@@ -24,13 +24,13 @@ if (overview && (tour || skip || fps < 8)) {
 const playbackRate = overview ? 2 : 1
 // Use the same camera buttons, speed selector and shortcuts as a player.
 // The full tour ends with a supply raid. The short one opens at first fire.
-const timeline = tour ? (skip ? [8, 13] : [30, 37, 54]) : []
+const timeline = tour ? (skip ? [8, 13] : [30, 37, 70]) : []
 const cameras = !tour
   ? {}
   : skip
     ? { 4: 'fleet', 8: 'director', 13: 'KeyN' }
-    : { 37: 'fleet', 50: 'sector-13', 53: 'KeyC' }
-const speeds = tour && !skip ? { 37: 120, 50: 30 } : {}
+    : { 37: 'fleet', 66: 'sector-13', 69: 'KeyC' }
+const speeds = tour && !skip ? { 37: 120, 66: 30 } : {}
 // On the system map, capture at 120×. Play the
 // frames and audio at double speed for a continuous time-lapse.
 if (overview) {
@@ -55,12 +55,12 @@ if (
   fps > 120 ||
   !Number.isInteger(seconds) ||
   seconds < 1 ||
-  seconds > 120 ||
+  seconds > 180 ||
   width <= 0 ||
   width % 32 !== 0
 )
   throw Error(
-    'Use 5–120 frames per second, an integer length of 1–120 seconds and width divisible by 32',
+    'Use 5–120 frames per second, an integer length of 1–180 seconds and width divisible by 32',
   )
 await mkdir(directory, { recursive: true })
 const html = await readFile('dist/Voidfront-2.html')
@@ -82,6 +82,7 @@ try {
     ],
   })
   const page = await browser.newPage()
+  page.setDefaultTimeout(90000)
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('console', (m) => {
@@ -164,11 +165,11 @@ try {
     await document.fonts.ready
     window.act('campaign')
   })
-  await page.waitForFunction(() => window.mixer?.decoded >= 19, { polling: 80, timeout: 50000 })
+  await page.waitForFunction(() => window.mixer?.decoded >= 19, { polling: 80, timeout: 90000 })
   await page.evaluate(() => window.act('launch'))
   await page.waitForFunction(
     () => document.querySelector('#time') && !document.body.classList.contains('loading'),
-    { polling: 70, timeout: 50000 },
+    { polling: 70, timeout: 90000 },
   )
   await page.evaluate(async (skip) => {
     await document.fonts.ready

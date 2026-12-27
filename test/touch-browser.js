@@ -25,7 +25,7 @@ async function snapshot(label) {
   const covered = await p.evaluate(() => {
     const controls = [
       ...document.querySelectorAll(
-        '.bar > *, .zoom button,.systembar button,#territory button,#selection button',
+        '.bar > *, .zoom button,.systembar button,#territory button,#selection button,#observer button',
       ),
     ]
     return controls
@@ -71,7 +71,7 @@ try {
   await battleStarted()
   await snapshot('sol')
   await tap('contact')
-  await p.waitForFunction(() => document.querySelector('#time')?.textContent >= '00:12:10', {
+  await p.waitForFunction(() => document.querySelector('#time')?.textContent >= '00:51:00', {
     timeout: 100000,
   })
   await tap('pause')

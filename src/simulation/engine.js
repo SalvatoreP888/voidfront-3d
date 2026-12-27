@@ -1,6 +1,6 @@
 import binary from './kernel.js'
 import { sectorAt } from './fronts.js'
-import { DEAD, depotFor, gateX, homeGate, systemNames } from './theater.js'
+import { DEAD, gateX, homeGate, systemNames } from './theater.js'
 
 // Compile once, instantiate per war. No fetch or worker URL is needed, even
 // when the player double-clicks the standalone HTML with the network off.
@@ -84,7 +84,7 @@ export class Engine {
     const ptr = new Uint32Array(buffer, m.addresses(id), this.layout.length)
     for (const [i, { Type, key }] of this.layout.entries())
       this.a[key] = new Type(buffer, ptr[i], this.size * (key === 'hp' ? 135 : 1))
-    this.goals = new Float32Array(buffer, m.destinations(id), 12 * this.wings)
+    this.goals = new Float32Array(buffer, m.destinations(id), 8 * this.wings)
     this.boxes = new Uint32Array(buffer, m.boxes(id), this.size)
   }
   // Camera data shares the current heap, with no message passing or
@@ -137,15 +137,9 @@ export class Engine {
       goals[p++] = g.gz
       goals[p++] = g.drift
       goals[p++] = g.sweep
-      goals[p++] = g.screen
+      goals[p++] = g.strike ?? -1
       goals[p++] = g.pinned || g.operation || (g.spearhead && war.objective[g.side] >= 0) ? 1 : 0
-      const site = war.nodes[g.site]
-      const depot = war.nodes[depotFor(g.side, site.y)]
-      goals[p++] = site.y ? depot.id : 0
-      goals[p++] = depot.x
-      goals[p++] = depot.y
-      goals[p++] = depot.z
-      goals[p++] = g.site !== g.side * 2 ? 1 : 0
+      goals[p++] = g.cruise ?? 1
     }
   }
   list(k) {
@@ -154,6 +148,20 @@ export class Engine {
   }
   queued() {
     return Array.from({ length: lanes }, (_, k) => unpack(this.list(k), [], []) || [])
+  }
+  scaleShots(xy, z) {
+    for (let k = 0; k < lanes; k++) {
+      const data = this.list(k)
+      const f = new Float32Array(data.buffer, data.byteOffset, data.length)
+      for (let i = 0; i < data.length; i += words) {
+        f[i + 6] *= xy
+        f[i + 7] *= xy
+        f[i + 8] *= z
+        f[i + 9] *= xy
+        f[i + 10] *= xy
+        f[i + 11] *= z
+      }
+    }
   }
   snapshot(n) {
     // Never structured-clone views of an entire WebAssembly heap. Only
@@ -184,19 +192,7 @@ export class Engine {
     this.positions(war)
   }
   transit(w, start, end) {
-    let control = 0
-    for (const n of w.nodes) if (n.owner) control |= 1 << (n.id + (n.owner > 0 ? 16 : 0))
-    const ptr = this.m.transit(
-      this.id,
-      start,
-      end,
-      w.tick,
-      homeGate,
-      gateX,
-      control,
-      w.strength[0],
-      w.strength[1],
-    )
+    const ptr = this.m.transit(this.id, start, end, w.tick, homeGate, gateX)
     const delta = new Int32Array(this.buffer, ptr, 8)
     for (const side of [0, 1]) {
       for (let k = 0; k < 4; k++) w.traffic[side][k] += delta[4 * side + k]
@@ -250,9 +246,17 @@ export class Engine {
       if (!lost) continue
       w.count[side] -= lost
       w.traffic[side][1] -= lost
-      const flag = w.flag[side]
-      if (a.phase[flag] === DEAD && a.hitAt[flag] === w.tick)
-        w.record('Command ship lost', side, sectorAt(a.x[flag], a.y[flag], a.z[flag]))
+      const flags = w.flagships[side]
+      for (const flag of flags.length ? flags : [w.flag[side]]) {
+        if (a.phase[flag] !== DEAD || a.hitAt[flag] !== w.tick) continue
+        const report = w.record(
+          'Command ship lost · ' + w.name(flag),
+          side,
+          sectorAt(a.x[flag], a.y[flag], a.z[flag]),
+        )
+        report.priority = !w.priorityTargets.includes(flag)
+        report.camera = { kind: 'Loss', hero: flag }
+      }
     }
     const firing = this.list(129)
     if (firing.length && w.contact < 0) {
@@ -268,6 +272,22 @@ export class Engine {
       }
       node.last = w.tick
       node.volleys++
+      // Report a strike on a flagship only when a bomber actually fires.
+      // The visual tracer sample can omit the round at high fleet sizes.
+      const side = a.side[i]
+      if (
+        !node.strikeReported[side] &&
+        a.r[a.target[i]] > 245 &&
+        w.templates[a.type[i]].bp.kind === 1 &&
+        w.templates[a.type[i]].battery[a.gun[i] - 1]?.key === 'missile'
+      ) {
+        const mark = a.target[i]
+        if (a.order[i] === 3 || w.wings[a.group[i]].strike === mark) {
+          node.strikeReported[side] = true
+          const report = w.record('Torpedo run on ' + w.name(mark), side, node.id)
+          report.camera = { kind: 'Strike', hero: i, enemy: mark }
+        }
+      }
     }
     if (!sample) return
     unpack(this.list(128), w.cast, w.salvoPool)

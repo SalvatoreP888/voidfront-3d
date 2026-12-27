@@ -56,7 +56,7 @@ test('route previews are read-only and invalid or overcommitted orders do not mu
 test('both orbital paths climb or dive, descend to the station and hold until released', () => {
   const w = new War(campaign(2048))
   const ops = [send(w), send(w, 1, { to: 8, path: 2 })]
-  run(w, 18)
+  run(w, 50)
   assert.ok(ops[0].center[2] > 18500)
   assert.ok(ops[1].center[2] < -18500)
   for (const op of ops) {
@@ -64,7 +64,7 @@ test('both orbital paths climb or dive, descend to the station and hold until re
     assert.equal(op.state, 'crossing')
     assert.ok(op.alive === op.ships)
   }
-  run(w, 9)
+  run(w, 44)
   for (const op of ops) {
     assert.equal(op.state, 'holding')
     assert.ok(op.passed)
@@ -98,7 +98,7 @@ test('voluntary reinforcements rejoin on arrival and separate ship orders take p
   assert.equal(detour.state, 'dispersed')
   assert.ok(w.wings[detour.groups[0]].pinned)
   assert.equal(w.wings[detour.groups[0]].site, 10)
-  run(w, 24)
+  run(w, 104)
   assert.equal(op.state, 'joined')
   assert.ok(!engaged(op))
   assert.ok(op.groups.every((index) => w.wings[index].operation === 0))
@@ -108,7 +108,7 @@ test('voluntary reinforcements rejoin on arrival and separate ship orders take p
 
 test('relief reports compare the ordering side’s pressure on departure and arrival once', () => {
   const w = new War(campaign(2048))
-  run(w, 30)
+  run(w, 111)
   for (const side of [0, 1]) {
     const n = w.nodes[5]
     const local = () => (side ? 100 - bluePressure(w, n) : bluePressure(w, n))
@@ -116,7 +116,7 @@ test('relief reports compare the ordering side’s pressure on departure and arr
     const start = local()
     const op = send(w, side, { from: 6, to: n.id, wings: 1, path: 0, hold: false })
     assert.equal(op.initialPressure, start)
-    while (engaged(op) && w.tick < op.start + 600) w.step()
+    while (engaged(op) && w.tick < op.start + 60 * 34) w.step()
     assert.equal(op.state, 'joined')
     const expected = `${side ? 'Orange' : 'Blue'} pressure ${start}% → ${local()}%`
     run(w, 1)
@@ -134,7 +134,7 @@ test('replaying from seed or restoring a mid-flight save reproduces the full bat
   run(w, 13.75)
   const save = structuredClone(w.snapshot())
   send(w, 1, { from: 2, to: 12, path: 2, wings: 1 })
-  run(w, 10)
+  run(w, 90)
   w.command({ kind: 'recall', side: 0, value: 1 })
   w.command({ kind: 'stance', side: 0, value: 2 })
   run(w, 11.5)
@@ -153,14 +153,14 @@ test('replaying from seed or restoring a mid-flight save reproduces the full bat
     assert.equal(sim.seed, w.seed)
     assert.deepEqual(sim.events, w.events)
   }
-  assert.equal(w.timeline.length, 37)
-  const point = historical(w, w.timeline[23])
+  assert.equal(w.timeline.length, 117)
+  const point = historical(w, w.timeline[104])
   assert.ok(point.tracks.length > 0)
-  assert.equal(point.tick, 23 * 60)
+  assert.equal(point.tick, 104 * 60)
   assert.ok(point.nodes.some((n) => n.presence[0] > 0))
   assert.deepEqual(sample(w).count, w.count)
   const branch = new War(w.config)
-  rewind(branch, w.orders, 25 * 60)
+  rewind(branch, w.orders, 105 * 60)
   assert.ok(branch.orders.every((order) => order.tick < branch.tick))
   assert.equal(branch.stance[0], 0)
   branch.command({ kind: 'stance', side: 0, value: 1 })

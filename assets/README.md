@@ -2,6 +2,18 @@
 
 For a quick experiment, use the in-game **Asset library**. Choose a slot and drag a file onto the preview, or use **Replace**. The game keeps local replacements in your current browser. For a change everyone receives, edit this directory and rebuild.
 
+## Export the two fleets
+
+Run `npm run export:ships` from the project root for a ZIP in `evidence/fleet-kit.zip` with one GLB per ship, a spreadsheet of physical dimensions and a JSON list of game slots and engine locations. The models are named for their ships in the Fleet register and the Asset library.
+
+With Blender 4.3 or later installed, `npm run export:ships -- --blend` creates `evidence/fleet-kit-blender.zip`. Set `BLENDER_BIN` to the executable if it is outside your path. **01 Shipyard** arranges all twenty ships at a convenient editing size. **02 Game scale** shares their mesh data and uses combat dimensions. Changing the mesh in Edit Mode updates both scenes. The engine mounts are hidden, non-rendering guides.
+
+![Twenty hulls in Blender with the Aegis on the left and the Xenohive on the right](../docs/playtest/shipyard.jpg)
+
+Both navies face +X in the editor so the exported ships fly nose first. Keep the material names `paint` and `core` intact for the game’s faction colors. These materials are shared across hulls in Blender.
+
+Select a single mesh in Shipyard. Export a binary glTF with **Selected Objects**, **Active Scene** and **+Y Up**. Test it in the Asset library. A change to a slot affects every faction using it.
+
 ## Swap a model
 
 1. Choose **Asset library → Ship & station models** and the slot to customize. **Save copy** downloads the current model. For a new design, start with **Shipyard → 3D editor → Export GLB**.
@@ -42,7 +54,7 @@ The named materials `paint` and `core` receive faction colors. Emissive colors d
 
 Replacing an existing key affects every class that shares it. To change just one assignment, add your own key to `models.json` and use it at the desired class index. For the middle-distance silhouette, start new keys with `aegis-`, `hive-`, `lens-` or `scout-`. Unrecognized prefixes use an Aegis silhouette. At close range the full GLB is visible. Modular ships take their visible geometry directly from their fitting grids.
 
-The generator `npm run build:models` recreates the included hulls, stations and engine manifest from `tools/ships.mjs` and the CC0 source meshes in `tools/kenney`. This overwrites the generated files and manifest. Preserve custom changes before running it, or add a recipe to the generator itself. It is separate from the normal build. `tools/sovereign.mjs` builds the Terran flagship. `tools/occlusion.mjs` bakes vertex shading into the generated models. Runtime lighting and instancing are in `src/render/models.js`. The gate’s energy field, rock surfaces and ship breakup effects are in `src/render/`.
+The generator `npm run build:models` recreates the included hulls, stations and engine manifest from `tools/ships.mjs` and the CC0 source meshes in `tools/kenney`. This overwrites the generated files and manifest. Preserve custom changes before running it, or add a recipe to the generator itself. It is separate from the normal build. `tools/sovereign.mjs` builds the Terran flagship. The rest of the Terran line comes from `tools/admiralty.mjs` and the ten Hive models from `tools/brood.mjs`. Change `src/render/ship-lines.js` to edit the shared hull sections used by the baker and simplified ships in flight. `src/render/cruise.js` adds fittings to the simplified models. Use the Fleet register (4) to check both sets of hulls in a war. Fitting a replacement carrier leaves the launch rails at the stock positions. `tools/occlusion.mjs` bakes vertex shading into the generated models. Runtime lighting and instancing are in `src/render/models.js`. The gate’s energy field, rock surfaces and ship breakup effects are in `src/render/`.
 
 ## Change the environment or sound
 

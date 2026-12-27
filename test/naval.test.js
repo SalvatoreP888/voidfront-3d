@@ -15,7 +15,7 @@ function closePairs(w) {
   let friends = 0,
     enemies = 0
   for (let i = 0; i < w.n; i++) {
-    if (a.phase[i] !== LIVE) continue
+    if (a.phase[i] !== LIVE || a.flight[i]) continue
     const cell =
       Math.floor(a.x[i] / 100) +
       4096 * Math.floor(a.y[i] / 100) +
@@ -45,29 +45,36 @@ test('the default war sustains separate firing lines with slow capital ships', (
   const w = new War(campaign(16384)),
     a = w.a
   const original = w.n
-  advance(w, 30)
+  advance(w, 117)
   const { friends, enemies } = closePairs(w)
   assert.ok(friends < original * 0.025, friends + ' close friendly pairs')
   assert.ok(enemies < original * 0.003, enemies + ' close hostile pairs')
   const engaged = [0, 0],
     ranges = [],
+    fighterRanges = [],
     speeds = []
   for (let i = 0; i < w.n; i++) {
     const j = a.target[i]
     if (a.phase[i] !== LIVE || j < 0 || a.phase[j] !== LIVE || w.tick - a.fireAt[i] > 84) continue
     engaged[a.side[i]]++
-    ranges.push(Math.hypot(a.x[i] - a.x[j], a.y[i] - a.y[j], a.z[i] - a.z[j]))
+    const range = Math.hypot(a.x[i] - a.x[j], a.y[i] - a.y[j], a.z[i] - a.z[j])
+    if (a.flight[i]) fighterRanges.push(range)
+    else ranges.push(range)
     if (w.templates[a.type[i]].bp.kind >= 2) speeds.push(Math.hypot(a.vx[i], a.vy[i], a.vz[i]))
   }
   const median = (values) => values.sort((x, y) => x - y)[Math.floor(values.length / 2)]
   assert.ok(
-    engaged.every((count) => count > 1600),
+    engaged.every((count) => count > 800),
     'both fleets must actually fire',
   )
-  assert.ok(median(ranges) > 780, 'targets should be well beyond close quarters')
-  assert.ok(speeds.length > 900 && median(speeds) < 225, 'gun ships making way at battle speed')
+  assert.ok(median(ranges) > 1040, 'gun lines engage well beyond close quarters')
+  assert.ok(
+    fighterRanges.length > 900 && median(fighterRanges) < 630,
+    'fighters make close attack runs',
+  )
+  assert.ok(speeds.length > 900 && median(speeds) < 145, 'gun ships making way at battle speed')
   assert.ok(frontOrder.every((id) => w.nodes[id].firing.every(Boolean)))
-  advance(w, 60)
+  advance(w, 135)
   let survivors = 0
   for (let i = 0; i < original; i++) if (a.phase[i] !== DEAD) survivors++
   assert.ok(
@@ -99,7 +106,7 @@ test('exact overlaps separate, and large move and focus orders give each ship a 
 
 test('an explicit target has one loss report across a save and two separate orders', () => {
   const w = new War(campaign(2048))
-  advance(w, 25)
+  advance(w, 103)
   const a = w.a
   const id = w
     .ids(1)
@@ -113,7 +120,7 @@ test('an explicit target has one loss report across a save and two separate orde
     w.command({ kind: 'attack', ids: group, value: { id } })
   assert.deepEqual(w.priorityTargets, [id])
   const restored = War.restore(structuredClone(w.snapshot()))
-  advance(restored, 55)
+  advance(restored, 147)
   assert.equal(restored.a.phase[id], DEAD)
   assert.deepEqual(restored.priorityTargets, [])
   assert.deepEqual(
@@ -134,7 +141,7 @@ test('one surviving long-range railgun fires once per reload, even with shorter 
   // Immobilize the firing ship so the shorter torpedo launcher stays
   // below the range threshold throughout the entire reload.
   a.speed[i] = 0
-  a.x[j] = 1940
+  a.x[j] = 2210
   w.command({ kind: 'attack', ids: [i], value: { id: j } })
   a.initialized[i] = 1
   a.hp.set(ship.parts, i * 135)
@@ -168,7 +175,7 @@ test('one surviving long-range railgun fires once per reload, even with shorter 
 
 test('a pre-formation save keeps its ships, component damage, orders and rounds already in flight', () => {
   const w = new War(campaign(512))
-  advance(w, 30)
+  advance(w, 117)
   const ids = w.ids(0).slice(0, 10)
   w.command({ kind: 'attack', ids, value: { id: w.ids(1)[0] } })
   const data = structuredClone(w.snapshot())
@@ -186,8 +193,11 @@ test('a pre-formation save keeps its ships, component damage, orders and rounds 
   for (const k of ['x', 'y', 'z', 'vx', 'hp', 'order', 'hull', 'target', 'r'])
     assert.deepEqual(next.a[k].slice(0, data.a[k].length), w.a[k].slice(0, data.a[k].length), k)
   assert.ok(next.a.slotY.some(Boolean))
-  assert.equal(new Set(ids.map((i) => next.a.dy[i])).size, ids.length)
+  assert.equal(
+    new Set(ids.map((i) => [next.a.dx[i], next.a.dy[i], next.a.dz[i]].join(','))).size,
+    ids.length,
+  )
   assert.ok(next.wings.every((wing) => Number.isInteger(wing.berth)))
-  advance(next, 31)
-  assert.equal(next.tick, 31 * 60)
+  advance(next, 118)
+  assert.equal(next.tick, 118 * 60)
 })

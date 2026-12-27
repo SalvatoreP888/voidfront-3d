@@ -43,9 +43,9 @@ macro_rules! columns {
 
 columns! {
     f32 => [x,y,z,vx,vy,vz,dx,dy,dz,startX,startY,startZ,slotX,slotY,slotZ,rallyX,rallyY,rallyZ,speed,r,hull,shield,damage,energy],
-    u8 => [side,kind,phase,system,gun,order,focus,initialized,escort],
+    u8 => [side,kind,phase,system,gun,order,focus,initialized,escort,file],
     u16 => [kills],
-    i32 => [wing,group,target,ready,reload,leave,enter,fireAt,hitAt,origin,serial,nextBay,struckBy]
+    i32 => [wing,group,target,ready,reload,leave,enter,fireAt,hitAt,origin,serial,nextBay,struckBy,flight,lead,hangar]
 }
 
 struct Design {
@@ -69,13 +69,9 @@ struct Goal {
     z: f32,
     drift: f32,
     sweep: f32,
-    screen: f32,
+    strike: f32,
     anchored: f32,
-    depot: f32,
-    port_x: f32,
-    port_y: f32,
-    port_z: f32,
-    advance: f32,
+    cruise: f32,
 }
 
 pub struct World {
@@ -208,7 +204,7 @@ pub extern "C" fn separate(w: &mut World, n: usize, step: i32) {
 }
 #[no_mangle]
 pub extern "C" fn choose(w: &World, i: usize, tick: i32) -> i32 {
-    w.grid.choose(&w.a, i, tick)
+    w.grid.choose(&w.a, &w.goals, i, tick)
 }
 
 #[no_mangle]

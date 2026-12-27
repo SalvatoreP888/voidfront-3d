@@ -28,6 +28,12 @@ export const fronts = () =>
       weight: supply ? 0.024 : weights[frontOrder.indexOf(id)] || 0,
       presence: [0, 0],
       force: [0, 0],
+      controlForce: [0, 0],
+      command: [0, 0],
+      escorts: [0, 0],
+      capitals: [[], []],
+      capitalCount: [0, 0],
+      strikeReported: [false, false],
       assigned: [0, 0],
       firing: [0, 0],
       fireX: x,
@@ -147,6 +153,9 @@ export function assignWing(war, side, site) {
     side,
     site,
     route: site,
+    // Task groups hold common cruise speeds, with fast vanguards and
+    // deliberate relief columns. Never let a smaller escort outrun its line.
+    cruise: 1.06 - ((war.wingCount[side] * 7) % 13) * 0.011,
     alive: 0,
     onStation: 0,
     pinned: false,
@@ -201,6 +210,11 @@ export function survey(war, countMember) {
     n.a = n.b = 0
     n.presence.fill(0)
     n.force.fill(0)
+    n.controlForce.fill(0)
+    n.command.fill(0)
+    n.escorts.fill(0)
+    n.capitalCount.fill(0)
+    n.capitals[0].length = n.capitals[1].length = 0
     n.assigned.fill(0)
     n.firing.fill(0)
     n.scouts[0].length = n.scouts[1].length = 0
@@ -215,6 +229,15 @@ export function survey(war, countMember) {
     const s = a.side[i],
       g = war.wings[a.group[i]]
     g.crew++
+    const flight = a.flight[i] - 1
+    if (flight >= 0) {
+      const lead = a.lead[flight]
+      // If the whole flight takes the same manual order, keep its
+      // leader. A partial detachment hands command to a free pilot.
+      if (a.phase[lead] === DEAD || (!a.order[i] && (a.order[lead] || a.speed[i] > a.speed[lead])))
+        a.lead[flight] = i
+      a.lead[i] = a.lead[flight]
+    }
     if (g.operation) countMember(war, g, i)
     if (!a.order[i]) {
       g.alive++
@@ -228,6 +251,7 @@ export function survey(war, countMember) {
     const n = war.nodes[sectorAt(x, y, z)]
     const plane = (y - n.y) ** 2 + (z - n.z) ** 2
     if ((x - n.x) ** 2 + plane < captureRadius ** 2) {
+      n.controlForce[s] += Math.sqrt((a.hull[i] + a.shield[i]) / 350)
       if (s) n.b++
       else n.a++
     }
@@ -245,6 +269,22 @@ export function survey(war, countMember) {
     const d2 = (x - n.line) ** 2 + plane
     if (d2 >= 11100 ** 2) continue
     if (!a.order[i] && g.site === n.id) g.onStation++
+    if (flight >= 0) n.escorts[s]++
+    else if (a.r[i] >= 110) {
+      // A bounded list keeps late strikes affordable in the largest
+      // battles. Keep commands visible and sample the rest across ranks.
+      const list = n.capitals[s]
+      const count = ++n.capitalCount[s]
+      if (count <= 64) list.push(i)
+      else if (a.r[i] > 245) {
+        const slot = list.findIndex((j) => a.r[j] <= 245)
+        if (slot >= 0) list[slot] = i
+      } else {
+        const slot = (Math.imul(i + 13, 2654435761) >>> 0) % count
+        if (slot < 64 && a.r[list[slot]] <= 245) list[slot] = i
+      }
+    }
+    if (war.templates[a.type[i]].bp.kind === 7) n.command[s]++
     const j = n.presence[s]++
     // Pressure comes only from hulls physically in this sector. A damaged
     // battleship has less influence and an incoming reinforcement has none.
@@ -271,6 +311,37 @@ export function survey(war, countMember) {
   }
 }
 
+const turnRate = 0.102
+const sweepTime = (2 * Math.PI) / turnRate
+// After one full sweep of a sector the bomber pilots have mapped the other
+// line. A depleted fighter screen opens a window. The wing commits together
+// and breaks off before the next pass. Only use ships on the actual front.
+export function strikeTarget(war, g, n, time) {
+  const foe = 1 - g.side
+  if (
+    !n.capitals[foe].length ||
+    n.first < 0 ||
+    time - n.first / 60 < sweepTime ||
+    n.escorts[foe] * 5 > n.presence[foe] * 3 ||
+    !g.onStation ||
+    Math.sin(time * 0.155 + g.berth * 1.76 + n.id + g.side * 1.29) < -0.5
+  )
+    return -1
+  const { a } = war
+  let best = Infinity,
+    mark = -1
+  for (const j of n.capitals[foe]) {
+    const d = (a.x[j] - g.gx) ** 2 + (a.y[j] - g.gy) ** 2 + (a.z[j] - g.gz) ** 2
+    if (d > (a.r[j] > 245 ? 3560 : 2660) ** 2 || a.phase[j] !== LIVE) continue
+    const score = d * (a.r[j] > 245 ? 0.1 : 1)
+    if (score < best) {
+      best = score
+      mark = j
+    }
+  }
+  return mark
+}
+
 export function positions(war) {
   const a = war.a
   const time = war.tick / 60
@@ -279,7 +350,8 @@ export function positions(war) {
     const side = g.side,
       sign = 1 - 2 * side
     const formation = war.config.fleets[side].formation
-    g.sweep = g.screen = 0
+    g.sweep = 0
+    g.strike = -1
     if (g.via) {
       g.gx = g.via[0] + g.depth
       g.gy = g.via[1] + g.lateral
@@ -300,10 +372,10 @@ export function positions(war) {
     if (anchored) continue
     // Steam past the other line, turn together, then come back on the
     // reciprocal course. Adjacent divisions launch their screens in waves.
-    const tack = time * 0.102 + n.id * 1.31
+    const tack = time * turnRate + n.id * 1.31
     g.gy += sign * 680 * Math.sin(tack)
     g.sweep = sign * 69.36 * Math.cos(tack)
-    g.screen = Math.sin(time * 0.34 + g.berth * 1.76 + n.id + side * 1.29)
+    if (!g.operation) g.strike = strikeTarget(war, g, n, time)
     if (g.operation || !g.onStation || !n.scouts[1 - side].length) continue
     // Wings on a quiet flank can wheel in to help, but keep their original
     // frontage. A single straggler cannot pull every wing off its station.
@@ -326,7 +398,10 @@ export function positions(war) {
 }
 
 const pressureFactor = [1, 1.16, 0.92]
-const force = (war, n, side) => n.force[side] * pressureFactor[war.stance[side]]
+// A living flagship coordinates the local line. The bonus cannot stack
+// or project into another sector, and vanishes with the command ship.
+const force = (war, n, side) =>
+  n.force[side] * pressureFactor[war.stance[side]] * (n.command[side] ? 1.12 : 1)
 
 // The radar and dispatch preview use the same local balance as the line.
 // Gates and supply stations have a fixed location and no front pressure.

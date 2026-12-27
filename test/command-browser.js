@@ -84,7 +84,7 @@ try {
   await p.waitForFunction(() => document.querySelector('[data-act=contact]')?.hidden, {
     timeout: 70000,
   })
-  await p.waitForFunction(() => document.querySelector('#time')?.textContent > '00:14:10', {
+  await p.waitForFunction(() => document.querySelector('#time')?.textContent > '00:53:10', {
     timeout: 100000,
   })
   await p.keyboard.press('Space')

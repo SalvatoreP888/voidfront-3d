@@ -180,8 +180,13 @@ body[data-page='campaign']:before {
 .warchoices {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 21px 14px;
-  margin-top: 18px;
+  gap: 14px;
+  margin-top: 12px;
+}
+.warchoices .fleet-mix {
+  grid-column: 1 / -1;
+  grid-template-columns: 1fr minmax(0, 2fr);
+  align-items: center;
 }
 .warchoices select {
   font-size: 15px;
@@ -243,12 +248,34 @@ body[data-page='campaign']:before {
 }
 .scale p {
   font-size: 14px;
+  line-height: 1.5;
   min-height: 44px;
+  font-variant-numeric: tabular-nums;
+}
+.scale p span {
+  color: #ffb88d;
+  font-size: 0.94em;
 }
 .briefing > .actions {
   border-top: 1px solid var(--line);
   padding-top: 20px;
   margin: 0;
+}
+@media (min-width: 761px) and (max-height: 820px) {
+  .briefing {
+    gap: clamp(10px, 2vh, 16px);
+    margin-block: 10px;
+  }
+  .briefing .warchoices {
+    gap: 10px;
+  }
+  .briefing .warchoices select {
+    min-height: 36px;
+    padding-block: 6px;
+  }
+  .briefing > .actions {
+    padding-top: 12px;
+  }
 }
 .briefing > .actions > label {
   max-width: 230px;
@@ -342,6 +369,36 @@ body[data-page='campaign']:before {
   border: 1px solid currentColor;
   box-shadow: 0 0 8px #0004;
 }
+#tags .sight::before {
+  position: absolute;
+  inset: 0;
+  content: '';
+  --edge: linear-gradient(currentColor, currentColor);
+  background:
+    var(--edge) left top,
+    var(--edge) right top,
+    var(--edge) left bottom,
+    var(--edge) right bottom,
+    var(--edge) left top,
+    var(--edge) right top,
+    var(--edge) left bottom,
+    var(--edge) right bottom;
+  background-size:
+    7px 2px,
+    7px 2px,
+    7px 2px,
+    7px 2px,
+    2px 7px,
+    2px 7px,
+    2px 7px,
+    2px 7px;
+  background-repeat: no-repeat;
+  filter: drop-shadow(0 0 2px #020913);
+}
+#tags .sight span {
+  margin-top: 3px;
+  font-size: 10px;
+}
 #tags span {
   position: absolute;
   top: 100%;
@@ -378,9 +435,12 @@ body[data-page='campaign']:before {
   accent-color: var(--hot);
   min-height: 28px;
 }
+#dialog:has(.assets) {
+  width: min(620px, 94vw);
+}
 #dialog .assetchoices {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
   gap: 12px;
 }
 .assets .showcase {
@@ -522,19 +582,23 @@ body[data-page='battle'] #space {
     display: none;
   }
   .briefing > .actions > p {
+    order: 1;
+    grid-column: 1 / -1;
     max-width: 100%;
     width: 100%;
   }
   .briefing > .actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: end;
   }
   .briefing > .actions .grow {
     display: none;
   }
   .briefing > .actions > label {
-    min-width: 120px;
-    max-width: 48%;
-    margin-right: auto;
+    min-width: 0;
+    width: 100%;
+    max-width: none;
   }
   .briefing > .actions > .primary {
     min-width: 0;
@@ -613,8 +677,14 @@ body[data-page='battle'] #space {
   }
   .warchoices {
     grid-template-columns: 1fr;
-    gap: 9px;
-    margin-top: 13px;
+    gap: 6px;
+    margin-top: 8px;
+  }
+  .warfields article {
+    padding-top: 7px;
+  }
+  .warfields .doctrine {
+    margin-top: 6px;
   }
   .warfields article small {
     display: none;
@@ -627,6 +697,9 @@ body[data-page='battle'] #space {
   .warchoices label {
     gap: 2px;
   }
+  .warchoices .fleet-mix {
+    grid-template-columns: 1fr;
+  }
   .scale > div:last-of-type {
     grid-template-columns: repeat(4, 1fr);
     gap: 4px;
@@ -635,7 +708,8 @@ body[data-page='battle'] #space {
     min-height: 31px;
   }
   .briefing {
-    gap: 13px;
+    gap: 10px;
+    margin-block: 8px 20px;
   }
   .scale p {
     font-size: 12px;
@@ -651,19 +725,24 @@ body[data-page='battle'] #space {
     top: calc((100% - 51px) / 2);
   }
   .briefing > .actions {
-    padding-top: 12px;
+    padding-top: 8px;
     gap: 9px;
   }
   .briefing > .actions > label {
     font-size: 10px;
-    flex: 1;
+    gap: 4px;
   }
   .briefing > .actions > .primary {
-    height: 43px;
-    min-height: 43px;
+    height: 42px;
+    min-height: 42px;
+    padding: 0 9px;
+  }
+  .briefing > .actions > .primary .icon:last-child {
+    display: none;
   }
   .briefing > .actions input {
     min-width: 0;
+    width: 100%;
     padding-inline: 7px;
   }
   .briefing > .actions .row {
@@ -738,6 +817,10 @@ body[data-page='battle'] #space {
   }
   #phase {
     bottom: 68px;
+  }
+  #dialog .assetchoices {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
   }
   .assetchoices select {
     font-size: 14px;
@@ -1414,6 +1497,17 @@ body[data-page='battle'] #vectors {
   font-size: 11px;
   background: linear-gradient(90deg, #5adeff var(--split), #ff8155 var(--split)) left bottom / 100%
     2px no-repeat;
+}
+#scope .command-bonus:first-child::after,
+#scope .command-bonus:last-child::before {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 11px;
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 0, 80% 28%, 100% 58%, 16% 58%, 16% 100%, 0 100%);
+  margin: 0 4px;
+  vertical-align: -1px;
 }
 #scope .pressure[hidden] {
   display: none;
