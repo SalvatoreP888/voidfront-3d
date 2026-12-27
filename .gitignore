@@ -1,6 +1,5 @@
 node_modules/
 dist/
-_scratch/
-.DS_Store
-Thumbs.db
+evidence/
 *.log
+.DS_Store

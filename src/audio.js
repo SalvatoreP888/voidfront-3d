@@ -1,0 +1,394 @@
+import { Score } from './score.js'
+import { assetsReady, bytes, catalog } from './assets.js'
+import { read, write } from './interface.js'
+
+const clamp = (n, min, max) => Math.max(min, Math.min(max, n))
+const vary = (x) => x * (0.88 + Math.random() * 0.24)
+export const channels = {
+  master: 'Master',
+  ambience: 'Engines & travel',
+  combat: 'Weapons & impacts',
+  score: 'Adaptive score',
+  ui: 'Interface',
+}
+const defaults = { master: 78, ambience: 64, combat: 81, score: 48, ui: 61 }
+export class Sound {
+  constructor() {
+    this.enabled = read('sound', true)
+    this.mix = { ...defaults, ...read('mix', {}) }
+    this.bank = {}
+    this.loops = {}
+    this.last = {}
+    this.voices = []
+    this.tick = -1
+    this.lastSystem = -1
+    this.now = () => this.ctx.currentTime
+  }
+  unlock() {
+    if (!this.enabled || !window.AudioContext) return
+    if (!this.ctx) {
+      try {
+        this.init(new AudioContext({ latencyHint: 'interactive' }))
+      } catch {
+        this.enabled = false
+        return
+      }
+    }
+    if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {})
+  }
+  init(ctx) {
+    this.ctx = ctx
+    this.lines = {}
+    const limiter = ctx.createDynamicsCompressor()
+    limiter.threshold.value = -15
+    limiter.knee.value = 14
+    limiter.ratio.value = 9
+    limiter.attack.value = 0.004
+    limiter.release.value = 0.28
+    this.out = ctx.createGain()
+    this.out.gain.value = 0.85
+    this.out.connect(ctx.destination)
+    limiter.connect(this.out)
+    for (const key in channels) {
+      const g = (this.lines[key] = ctx.createGain())
+      g.gain.value = this.mix[key] * 0.01
+      g.connect(key === 'master' ? limiter : this.lines.master)
+    }
+    this.score = new Score(ctx, this.lines.score)
+    // Short, filtered reflections give heavy weapons a sense of size.
+    const echo = ctx.createDelay(0.42)
+    echo.delayTime.value = 0.178
+    const filter = ctx.createBiquadFilter()
+    filter.type = 'lowpass'
+    filter.frequency.value = 980
+    const send = ctx.createGain()
+    send.gain.value = 0.16
+    this.lines.combat.connect(echo).connect(filter).connect(send).connect(this.lines.master)
+    this.ready = assetsReady.then(() =>
+      Promise.all(Object.keys(catalog.audio).map((k) => this.load(k))),
+    )
+  }
+  async load(key) {
+    if (!this.ctx) return
+    try {
+      const raw = bytes(catalog.audio[key])
+      this.bank[key] = await this.ctx.decodeAudioData(
+        raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength),
+      )
+      return true
+    } catch {
+      return false
+    }
+  }
+  set(key, value) {
+    this.mix[key] = clamp(value, 0, 100)
+    write('mix', this.mix)
+    if (this.ctx) this.lines[key].gain.setTargetAtTime(value * 0.01, this.now(), 0.02)
+  }
+  toggle() {
+    this.enabled = !this.enabled
+    write('sound', this.enabled)
+    this.unlock()
+    if (this.ctx) this.out.gain.setTargetAtTime(this.enabled ? 0.85 : 0, this.now(), 0.012)
+    this.beep()
+  }
+  play(
+    key,
+    gain = 1,
+    rate = 1,
+    pan = 0,
+    line = 'combat',
+    fade = 0,
+    cutoff = 0,
+    delay = 0,
+    flyTo = null,
+  ) {
+    if (!this.enabled || !this.ctx || !this.bank[key] || gain <= 0) return
+    const c = this.ctx,
+      now = this.now(),
+      t = now + delay
+    this.voices = this.voices.filter((end) => end > now)
+    if (this.voices.length > 32 && line === 'combat') return
+    const src = c.createBufferSource(),
+      amp = c.createGain(),
+      stereo = c.createStereoPanner()
+    src.buffer = this.bank[key]
+    src.playbackRate.value = rate
+    const duration = fade ? Math.min(fade, src.buffer.duration / rate) : src.buffer.duration / rate
+    amp.gain.setValueAtTime(0.0001, t)
+    amp.gain.linearRampToValueAtTime(gain, t + 0.007)
+    amp.gain.setValueAtTime(gain, t + duration * 0.38)
+    amp.gain.exponentialRampToValueAtTime(0.0001, t + duration)
+    stereo.pan.value = clamp(pan, -1, 1)
+    if (flyTo !== null) {
+      stereo.pan.setValueAtTime(clamp(pan, -1, 1), t)
+      stereo.pan.linearRampToValueAtTime(flyTo, t + duration * 0.74)
+      src.playbackRate.setValueAtTime(rate * 1.15, t)
+      src.playbackRate.exponentialRampToValueAtTime(rate * 0.68, t + duration * 0.84)
+    }
+    if (cutoff) {
+      const f = c.createBiquadFilter()
+      f.frequency.value = cutoff
+      src.connect(f).connect(amp)
+    } else src.connect(amp)
+    amp.connect(stereo).connect(this.lines[line])
+    src.start(t)
+    src.stop(t + duration + 0.012)
+    this.voices.push(t + duration)
+  }
+  beep(close = false) {
+    if (this.filming) return
+    this.unlock()
+    if (!this.ctx || !this.enabled) return
+    const click = () => {
+      this.play(close ? 'close' : 'open', 0.14, 1.45, 0, 'ui', 0.17, 2200)
+      this.play('metal', 0.092, 1.52, 0, 'ui', 0.1)
+    }
+    if (this.bank.open) click()
+    else this.ready.then(click)
+  }
+  audition(key) {
+    this.unlock()
+    this.ready?.then(() => this.play(key, 0.52, 1, 0, 'ui', 2.6))
+  }
+  reset() {
+    this.lastSystem = -1
+    this.last = {}
+    this.tick = -1
+    this.inCombat = false
+    this.lastFlyby = -1
+    this.flyCut = null
+    this.round = null
+    this.stop()
+  }
+  conclude(winner) {
+    this.stop()
+    if (!this.enabled || !this.ctx || this.mix.score <= 0 || document.hidden) return
+    this.score.resolve(this.now(), winner)
+    this.resolving = true
+  }
+  stop() {
+    this.resolving = false
+    if (!this.ctx) return
+    const t = this.now()
+    this.score?.stop(t)
+    for (const loop of Object.values(this.loops)) {
+      loop.gain.gain.setTargetAtTime(0, t, 0.058)
+      loop.src.stop(t + 0.39)
+    }
+    this.loops = {}
+  }
+  bed(key, volume, rate, cut) {
+    if (!this.bank[key]) return
+    const c = this.ctx,
+      t = this.now()
+    let loop = this.loops[key]
+    if (!loop) {
+      const src = c.createBufferSource(),
+        gain = c.createGain(),
+        filter = c.createBiquadFilter()
+      src.buffer = this.bank[key]
+      src.loop = true
+      src.playbackRate.value = rate
+      gain.gain.value = 0
+      filter.frequency.value = cut
+      src.connect(filter).connect(gain).connect(this.lines.ambience)
+      src.start(t)
+      loop = this.loops[key] = { src, gain, filter }
+    }
+    if (loop.level !== volume) {
+      loop.gain.gain.setTargetAtTime(volume, t, 0.43)
+      loop.level = volume
+    }
+    if (Math.abs(rate - (loop.rate || 0)) > 0.015) {
+      loop.src.playbackRate.setTargetAtTime(rate, t, 0.24)
+      loop.rate = rate
+    }
+  }
+  // A short downward pitch sweep adds weight to a nearby pressure wave.
+  // It goes through the same channel controls and limiter as the samples.
+  pressure(t, amplitude, channel = 'combat') {
+    const osc = this.ctx.createOscillator()
+    const gain = this.ctx.createGain()
+    osc.frequency.setValueAtTime(105, t)
+    osc.frequency.exponentialRampToValueAtTime(44, t + 0.091)
+    osc.frequency.exponentialRampToValueAtTime(29, t + 0.88)
+    gain.gain.setValueAtTime(0.0001, t)
+    gain.gain.linearRampToValueAtTime(amplitude, t + 0.018)
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 1.1)
+    osc.connect(gain).connect(this.lines[channel])
+    osc.start(t)
+    osc.stop(t + 1.12)
+  }
+  // Choose nearby audible events rather than mixing a voice for every muzzle.
+  update(b, view, running) {
+    if (this.resolving && view.ending && this.enabled && !document.hidden) return
+    if (!this.ctx || !this.enabled || !running || document.hidden) {
+      if (this.score?.group || Object.keys(this.loops).length) this.stop()
+      return
+    }
+    const t = this.now(),
+      id = view.system
+    if (this.mix.score > 0) this.score.update(b, view, t)
+    else this.score.stop(t)
+    const warp = id >= 3
+    const battle = b.war ? id === 1 && b.contact >= 0 : b.shots.length > 0
+    const close = view.distance < 1060
+    this.bed('idle', warp ? 0.062 : 0.1, warp ? 0.68 : 0.44, 290)
+    this.bed('drive', close ? 0.109 : 0.048, warp ? 0.78 : close ? 0.52 : 0.37, 520)
+    this.bed('thrust', warp ? 0.51 : battle ? 0.24 : close ? 0.19 : 0.065, warp ? 1.15 : 0.73, 1250)
+    this.bed('spool', warp ? 0.27 : id !== 1 && b.war ? 0.087 : 0.018, warp ? 0.89 : 0.35, 1550)
+    if (id !== this.lastSystem) {
+      if (warp || this.lastSystem >= 3) {
+        this.pressure(t + 0.04, 0.42, 'ambience')
+        this.play('jump', 0.43, warp ? 0.59 : 0.43, 0, 'ambience', 2.1, 3000)
+        this.play('rumble', 0.86, 0.73, 0, 'ambience')
+        this.play('flyby', 0.36, 1.52, warp ? -0.42 : 0.36, 'ambience', 1.89)
+      } else if (this.lastSystem >= 0) this.play('flyby', 0.32, 1.08, 0.34, 'ambience', 1.65)
+      this.lastSystem = id
+    }
+    const shot = b.war && view.mode === 'Director' && view.shot
+    if (
+      shot &&
+      this.flyCut !== shot &&
+      shot.u > 0.27 &&
+      shot.u < 0.63 &&
+      ['Gate', 'Pass', 'Approach'].includes(shot.kind)
+    ) {
+      const sign = shot.kind === 'Pass' ? 1 : -1
+      this.flyCut = shot
+      this.play('flyby', 0.52, 0.83, -sign * 0.88, 'ambience', 2.13, 4100, 0, sign * 0.92)
+      this.play('drive', 0.24, 0.71, -sign * 0.42, 'ambience', 1.45, 1160, 0.11, sign * 0.56)
+    }
+    if (shot?.round) {
+      const p = shot.round
+      if (view.missile && this.round !== p) {
+        this.round = p
+        const dir = p.side ? -1 : 1
+        this.play('drive', 0.42, 1.27, dir * 0.43, 'combat', 1.83, 3800, 0, -dir * 0.21)
+        this.play('thrust', 0.33, 0.86, dir * 0.26, 'combat', 1.41, 2900)
+      }
+      if (this.round === p && b.tick >= p.at) {
+        this.round = null
+        if (b.a.hitAt[p.j] >= p.at) {
+          this.pressure(t + 0.01, 0.43)
+          this.play('metal', 0.47, 0.64, 0, 'combat', 1.35, 3100)
+          this.play('thump', 0.51, 0.78, 0, 'combat', 1.42, 2700)
+        }
+      }
+    }
+    const pass = view.fleet.pass
+    if (pass && !warp && pass.i !== this.lastFlyby && t >= (this.last.flyby || 0)) {
+      const v = clamp(95 / pass.depth, 0.28, 1)
+      const dir = Math.sign(pass.lateral)
+      this.lastFlyby = pass.i
+      this.last.flyby = t + vary(0.97)
+      this.play(
+        'flyby',
+        v * 0.42,
+        vary(1.28),
+        pass.pan - 0.38 * dir,
+        'ambience',
+        1.12,
+        2400,
+        0,
+        dir * 0.89,
+      )
+      this.play('thrust', v * 0.26, vary(0.93), pass.pan, 'ambience', 0.67, 1200, 0, dir)
+    }
+    if (this.tick === b.tick) return
+    const prev = this.tick
+    this.tick = b.tick
+    if (b.war && id !== 1) return
+    if (battle && !this.inCombat) {
+      this.play('thump', 0.47, 0.54)
+      this.inCombat = true
+    }
+    const m = view.camera.matrixWorldInverse.elements
+    const eye = view.camera.position
+    const nearby = (x, y, z) => {
+      const dx = x - eye.x,
+        dy = y - eye.y,
+        dz = z - eye.z
+      const distance = Math.sqrt(dx * dx + dy * dy + dz * dz)
+      const lateral = m[0] * dx + m[4] * dy + m[8] * dz
+      return {
+        distance,
+        pan: clamp(lateral / (distance * 0.62 + 1), -0.91, 0.91),
+        volume: clamp(640 / (300 + distance), 0.17, 1),
+      }
+    }
+    const nearest = {}
+    const events = b.fx
+    const gap = Math.max(1, Math.floor(events.length / 1700))
+    for (let i = events.length - 1; i >= 0; i -= gap) {
+      const p = events[i]
+      if (p.t <= prev) break
+      const group =
+        p.type === 'blast' ? 'blast' : p.type === 'flash' || p.type === 'beam' ? 'gun' : 'hit'
+      const info = nearby(p.x, p.z || 0, p.y)
+      if (!nearest[group] || info.distance < nearest[group].distance)
+        nearest[group] = { ...info, type: p.type, size: p.size }
+    }
+    if (b.war) {
+      const stride = Math.max(1, Math.floor(b.cast.length / 1200))
+      for (let i = b.cast.length - 1; i >= 0; i -= stride) {
+        const p = b.cast[i]
+        if (p.t <= prev) break
+        const info = nearby(p.x, p.z, p.y)
+        if (!nearest.gun || info.distance < nearest.gun.distance)
+          nearest.gun = { ...info, type: p.k }
+      }
+    }
+    for (const [k, e] of Object.entries(nearest)) {
+      if (t < (this.last[k] || 0)) continue
+      const v = e.volume * (view.distance > 26000 ? 0.55 : 1),
+        p = e.pan,
+        far = e.distance > 1800
+      const cutoff = far ? 950 : 3900
+      if (k === 'blast') {
+        this.last[k] = t + vary(0.232)
+        if (!far && (e.size >= 21 || e.distance < 310) && t >= (this.last.shock || 0)) {
+          this.pressure(t + 0.024, 0.36 * v)
+          this.last.shock = t + 0.68
+        }
+        this.play(
+          Math.random() < 0.48 ? 'blast' : 'break',
+          0.59 * v,
+          vary(e.size >= 25 ? 0.67 : 0.91),
+          p,
+          'combat',
+          1.74,
+          cutoff,
+        )
+        this.play('rumble', 0.58 * Math.sqrt(v), vary(0.86), p * 0.51, 'combat', 2.15, 0, 0.04)
+        this.play('metal', v * 0.33, vary(0.68), p, 'combat', 0.58, 2600, 0.11)
+      } else if (k === 'gun') {
+        this.last[k] = t + vary(0.092)
+        const key =
+          {
+            acid: 'spore',
+            rail: 'rail',
+            beam: 'beam',
+            missile: 'thrust',
+            plasma: 'rail',
+            lens: 'beam',
+            ion: 'laser',
+          }[e.type] || 'slug'
+        this.play(key, 0.53 * v, vary(key === 'slug' ? 1.22 : 0.64), p, 'combat', 0.59, cutoff)
+        this.play('thump', 0.21 * v, vary(key === 'rail' ? 0.83 : 1.69), p, 'combat', 0.36)
+      } else {
+        this.last[k] = t + vary(0.179)
+        this.play(
+          e.type === 'shield' ? 'shield' : 'metal',
+          v * (e.type === 'shield' ? 0.15 : 0.44),
+          vary(0.79),
+          p,
+          'combat',
+          0.42,
+          cutoff,
+        )
+      }
+    }
+  }
+}

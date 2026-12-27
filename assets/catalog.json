@@ -1,0 +1,52 @@
+{
+  "hulls": {
+    "Aegis": ["scout-2", "scout-4", "aegis-2", "aegis-3", "aegis-4", "aegis-5", "aegis-6", "aegis-7", "aegis-8", "aegis-9"],
+    "Hive": ["hive-0", "hive-1", "hive-2", "hive-3", "hive-4", "hive-5", "hive-6", "hive-7", "hive-8", "hive-9"],
+    "Lens": ["lens-0", "lens-0", "lens-4", "lens-4", "lens-4", "lens-8", "lens-8", "lens-8", "lens-8", "lens-4"],
+    "Outrider": ["scout-1", "scout-6", "scout-5", "aegis-9", "aegis-3", "aegis-7", "aegis-8", "aegis-6", "aegis-5", "aegis-9"],
+    "Foundry": ["scout-3", "scout-5", "scout-4", "aegis-2", "aegis-6", "aegis-8", "aegis-7", "aegis-5", "aegis-8", "aegis-9"]
+  },
+  "plans": ["Aegis","Outrider","Foundry","Outrider","Lens","Outrider","Hive","Foundry","Lens"],
+  "planets": {
+    "earth":"planets/2k_earth_daymap.jpg",
+    "clouds":"planets/2k_earth_clouds.jpg",
+    "cities":"planets/2k_earth_nightmap.jpg",
+    "sun":"planets/2k_sun.jpg",
+    "mercury":"planets/2k_mercury.jpg",
+    "venus":"planets/2k_venus_atmosphere.jpg",
+    "mars":"planets/2k_mars.jpg",
+    "jupiter":"planets/2k_jupiter.jpg",
+    "saturn":"planets/2k_saturn.jpg",
+    "neptune":"planets/2k_neptune.jpg",
+    "uranus":"planets/2k_uranus.jpg",
+    "ceres":"planets/2k_ceres_fictional.jpg",
+    "moon":"planets/2k_moon.jpg",
+    "stars":"planets/2k_stars_milky_way.jpg"
+  },
+  "effects": {"burst":"effects/burst.png"},
+  "sky": {
+    "px":"sky/right.webp", "nx":"sky/left.webp", "py":"sky/top.webp",
+    "ny":"sky/bot.webp", "pz":"sky/front.webp", "nz":"sky/back.webp"
+  },
+  "audio": {
+    "open":"audio/doorOpen_001.ogg",
+    "close":"audio/doorClose_001.ogg",
+    "metal":"audio/impactMetal_000.ogg",
+    "slug":"audio/impactMetal_003.ogg",
+    "shield":"audio/forceField_000.ogg",
+    "jump":"audio/forceField_003.ogg",
+    "rumble":"audio/lowFrequency_explosion_000.ogg",
+    "thump":"audio/lowFrequency_explosion_001.ogg",
+    "blast":"audio/explosionCrunch_001.ogg",
+    "break":"audio/explosionCrunch_003.ogg",
+    "laser":"audio/laserSmall_000.ogg",
+    "rail":"audio/laserLarge_000.ogg",
+    "beam":"audio/laserLarge_003.ogg",
+    "idle":"audio/spaceEngineLow_001.ogg",
+    "drive":"audio/spaceEngineLarge_001.ogg",
+    "flyby":"audio/spaceEngineSmall_002.ogg",
+    "thrust":"audio/thrusterFire_000.ogg",
+    "spool":"audio/engineCircular_002.ogg",
+    "spore":"audio/slime_000.ogg"
+  }
+}

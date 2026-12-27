@@ -1,0 +1,7 @@
+{
+  "env": { "browser": true },
+  "rules": { "no-undef": "error", "no-unused-vars": ["error", { "ignoreRestSiblings": true }] },
+  "overrides": [
+    { "files": ["tools/**/*", "test/**/*", "build.js"], "env": { "node": true, "browser": true } }
+  ]
+}

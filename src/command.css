@@ -1,0 +1,574 @@
+#dialog:has(.command-room),
+#dialog:has(.timeline) {
+  width: min(1176px, 96vw);
+  max-height: 94dvh;
+  background: linear-gradient(129deg, #0f1b29, #0a121e 70%);
+  border-color: #324c61;
+}
+#dialog:has(.command-room, .timeline) article {
+  padding: clamp(12px, 1.8vw, 24px);
+}
+.command-room,
+.timeline {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(330px, 34%);
+  gap: clamp(18px, 2.1vw, 32px);
+  min-width: 0;
+}
+.plot-head,
+.map-key,
+.movements > div,
+#destination-note div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.plot-head span,
+.map-key,
+#destination-note span,
+.movements small,
+.order-data small {
+  font: 12px/1.4 var(--mono);
+  letter-spacing: 0.03em;
+  color: #adc2d5;
+  text-transform: none;
+}
+.nav-map,
+.dispatch,
+.operations,
+.history-panel,
+.tactical-chart {
+  min-width: 0;
+}
+.tactical-chart {
+  position: relative;
+  height: clamp(262px, 43vh, 460px);
+  border: 1px solid #34485a;
+  box-shadow: inset 0 0 60px #00000057;
+  margin: 10px 0;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 0% 100%, #11436055 0%, transparent 60%),
+    radial-gradient(ellipse at 91% 0%, #76372238, transparent 61%), #050e18;
+}
+.tactical-chart canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+}
+#order-chart {
+  cursor: crosshair;
+}
+.map-key {
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+  font-size: 11px;
+}
+.map-key span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.map-key i {
+  display: block;
+  border: 1px solid #d6edff;
+  width: 7px;
+  height: 7px;
+  transform: rotate(45deg);
+}
+.map-key span:nth-child(2) i {
+  background: #fff6dd;
+  box-shadow: 0 0 6px 1px #ff9e47;
+  border: 0;
+  border-radius: 50%;
+}
+.map-key span:nth-child(3) i {
+  height: 1px;
+  width: 20px;
+  border: 0;
+  border-top: 2px dashed #fff5ce;
+  transform: none;
+}
+.operations {
+  margin-top: 20px;
+  border-top: 1px solid #34485a;
+  padding-top: 11px;
+}
+.operations h3,
+.order-sheet h3,
+.history-panel h3 {
+  margin: 0;
+  font-size: 20px;
+}
+.movements {
+  max-height: 160px;
+  overflow-y: auto;
+}
+.movements > div {
+  margin-top: 9px;
+  gap: 7px;
+}
+.movements > div > div {
+  margin-right: auto;
+  display: grid;
+  gap: 2px;
+}
+.movements strong {
+  color: var(--fleet);
+  font: 600 17px var(--display);
+  letter-spacing: 0.04em;
+}
+.movements > p,
+#destination-note p,
+#origin-note {
+  font:
+    14px/1.4 Barlow,
+    sans-serif;
+  color: #a9bcd0;
+  margin: 6px 0 0;
+}
+.movements button,
+.pick-point button,
+.chart-actions button {
+  font-size: 14px;
+  min-height: 33px;
+  padding: 0 10px;
+}
+.dispatch {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.endpoints,
+.pick-point,
+.commit {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.endpoints label,
+.endpoints select,
+.command-room button {
+  min-width: 0;
+}
+.endpoints select {
+  padding: 0 8px;
+  font-size: 15px;
+}
+.pick-point {
+  margin-top: -9px;
+}
+.pick-point button {
+  color: #acc1d4;
+  background: transparent;
+}
+.pick-point button.active,
+.pick-point button:hover {
+  color: var(--fleet);
+  border-color: var(--fleet);
+}
+.order-sheet {
+  background: linear-gradient(
+    105deg,
+    color-mix(in srgb, var(--fleet) 8%, transparent),
+    transparent
+  );
+  border: 1px solid var(--line);
+  border-left: 2px solid var(--fleet);
+  padding: 14px;
+}
+#wing-count,
+.scrub {
+  display: block;
+  padding: 0;
+  height: 24px;
+  margin: 8px 0;
+  background: none;
+  accent-color: var(--fleet, var(--hot));
+  width: 100%;
+}
+.order-data {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.34fr;
+  gap: 6px;
+}
+.order-data strong,
+.order-data small {
+  display: block;
+}
+.order-data strong {
+  font: 600 clamp(14px, 1.22vw, 18px) var(--mono);
+  color: #e7f1fa;
+}
+.order-data div:first-child strong {
+  color: var(--fleet);
+}
+.order-data small {
+  font-size: 11px;
+}
+#origin-note {
+  min-height: 2.8em;
+}
+#destination-note strong {
+  font: 600 20px var(--display);
+  text-transform: uppercase;
+}
+.commit {
+  margin-top: auto;
+}
+.commit button {
+  font-size: 16px;
+  padding: 0 6px;
+}
+.commit button:first-child {
+  background: var(--fleet);
+  color: #021625;
+  border-color: var(--fleet);
+}
+.commit button:first-child:hover {
+  filter: brightness(1.18);
+}
+#dialog .command-room button[disabled] {
+  opacity: 0.38;
+  cursor: default;
+}
+@media (max-width: 850px) {
+  .command-room,
+  .timeline {
+    grid-template-columns: minmax(0, 1fr) minmax(297px, 42%);
+    gap: 14px;
+  }
+  .movements > div {
+    flex-wrap: wrap;
+  }
+  .map-key {
+    gap: 5px 13px;
+  }
+}
+@media (max-width: 730px) {
+  .command-room,
+  .timeline {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .command-room .nav-map {
+    display: contents;
+  }
+  .nav-map .operations {
+    grid-row: 5;
+    margin: 0;
+  }
+  .command-room .tactical-chart {
+    margin: -8px 0;
+  }
+  .tactical-chart {
+    height: clamp(244px, 32dvh, 365px);
+  }
+  .command-room .eyebrow {
+    font-size: 11px;
+  }
+  .plot-head span {
+    font-size: 11px;
+  }
+  .map-key {
+    font-size: 10px;
+  }
+  .dispatch {
+    gap: 12px;
+  }
+  .command-room .row.tabs button {
+    font-size: 15px;
+  }
+  .order-data strong {
+    font-size: 15px;
+  }
+  .endpoints select {
+    font-size: 14px;
+  }
+  #dialog:has(.command-room, .timeline) article {
+    padding: 11px;
+  }
+  .commit {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    background: #091421;
+    padding: 5px 0;
+  }
+  .commit button {
+    font-size: 15px;
+  }
+}
+
+.history-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.graph {
+  position: relative;
+  height: clamp(40px, 6.2dvh, 85px);
+  border-block: 1px solid #adc2d52a;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      #7788aa16 0px,
+      #7788aa16 1px,
+      transparent 1px,
+      transparent 10%
+    ),
+    #0107114d;
+}
+.graph svg {
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+}
+.graph i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: #ffe9cc;
+  pointer-events: none;
+}
+.ship-stats {
+  margin: 13px 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 15px;
+}
+.ship-stats div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px 12px;
+}
+.ship-stats div + div {
+  justify-content: flex-end;
+}
+.ship-stats strong,
+.ship-stats small {
+  font: 13px var(--mono);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.ship-stats small {
+  color: #adbed2;
+}
+.ship-stats span {
+  font: 600 17px var(--display);
+  text-transform: uppercase;
+  color: var(--side);
+  letter-spacing: 0.056em;
+}
+.event-scroll {
+  position: relative;
+  flex: 1;
+  overflow: auto;
+  scrollbar-color: #48627a #0d1926;
+  min-height: 180px;
+  max-height: 56dvh;
+  height: 0;
+}
+.event-scroll button {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 11px;
+  border: 0;
+  border-bottom: 1px solid #849ab828;
+  border-left: 2px solid transparent;
+  white-space: normal;
+  text-align: left;
+  font:
+    500 15px/1.3 Barlow,
+    sans-serif;
+  text-transform: none;
+  letter-spacing: 0;
+  width: 100%;
+  background: transparent;
+  padding: 10px;
+  color: #c1d3e4;
+}
+.event-scroll time {
+  font: 12px var(--mono);
+  color: var(--side);
+}
+.event-scroll button:hover,
+.event-scroll button[aria-current] {
+  background: linear-gradient(95deg, color-mix(in srgb, var(--side) 12%, transparent), transparent);
+  border-left-color: var(--side);
+  color: white;
+}
+.event-scroll button:focus-visible {
+  outline-offset: -3px;
+}
+.timeline .chart-actions p {
+  margin: 0 0 12px;
+  color: #a9bdd4;
+  font-size: 15px;
+}
+.timeline .scrub-buttons:not([hidden]) {
+  display: flex;
+  gap: 8px;
+}
+.timeline .scrub-buttons button {
+  flex: 1;
+  min-height: 44px;
+}
+.timeline [data-seek='watch'] {
+  background: #ff945d;
+  border-color: #ff945d;
+  color: #160b09;
+}
+.timeline [data-seek='watch']:hover {
+  filter: brightness(1.16);
+}
+.timeline .rewind-progress:not([hidden]) {
+  display: grid;
+  gap: 3px 10px;
+  grid-template-columns: 1fr auto;
+}
+.rewind-progress label {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: 14px;
+}
+.rewind-progress output {
+  font: 11px var(--mono);
+}
+.rewind-progress progress {
+  width: 100%;
+  height: 7px;
+  accent-color: var(--hot);
+}
+.rewind-progress button {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+.timeline .scrub,
+#wing-count {
+  min-height: 25px;
+}
+#dialog .war-map .planning button {
+  flex: 1;
+  font-size: 15px;
+  padding: 0 7px;
+  min-height: 37px;
+}
+@media (max-width: 990px) {
+  .timeline .scrub-buttons button {
+    padding: 0 5px;
+    gap: 5px;
+    font-size: 14px;
+    letter-spacing: 0.036em;
+  }
+  .ship-stats span {
+    width: 100%;
+  }
+  .ship-stats div + div span {
+    text-align: right;
+  }
+  .ship-stats small {
+    font-size: 12px;
+  }
+}
+@media (max-width: 730px) {
+  .timeline .history-panel {
+    display: contents;
+  }
+  .timeline .chart-actions {
+    grid-row: 2;
+  }
+  .timeline .chart-actions p {
+    font-size: 14px;
+  }
+  .timeline .ship-stats {
+    margin: 9px 0;
+  }
+  .timeline .ship-stats strong {
+    font-size: 12px;
+  }
+  .timeline .tactical-chart {
+    height: clamp(210px, 31dvh, 350px);
+  }
+  .timeline .eyebrow {
+    font-size: 11px;
+  }
+  .timeline .event-scroll {
+    height: 40vh;
+  }
+  .timeline .plot-head {
+    gap: 6px;
+  }
+  .timeline .plot-head span {
+    letter-spacing: 0;
+    font-size: 10px;
+  }
+  .timeline .scrub-buttons button {
+    font-size: 15px;
+  }
+}
+@media (max-width: 390px) {
+  .commit .icon,
+  .timeline .scrub-buttons .icon,
+  .pick-point .icon {
+    display: none;
+  }
+  .command-room .row.tabs button {
+    padding: 0 4px;
+  }
+  .command-room .plot-head {
+    gap: 6px;
+  }
+  .command-room .plot-head span {
+    font-size: 10px;
+  }
+  .order-sheet {
+    padding: 10px;
+  }
+  .order-data strong {
+    font-size: 14px;
+  }
+  .order-data small {
+    font-size: 10px;
+  }
+  .command-room .eyebrow {
+    font-size: 10px;
+  }
+  .command-room .movements > div {
+    gap: 7px 4px;
+  }
+}
+#history-focus {
+  width: auto;
+  min-width: 0;
+  min-height: 31px;
+  padding: 0 7px;
+  margin-left: auto;
+  font: 600 14px var(--display);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+#history-chart {
+  cursor: crosshair;
+}
+@media (max-width: 1000px) and (min-width: 731px), (max-width: 510px) {
+  .timeline .nav-map > .plot-head:first-child {
+    flex-wrap: wrap;
+  }
+  .timeline .nav-map .eyebrow {
+    display: none;
+  }
+  #history-focus {
+    margin: 0;
+  }
+}

@@ -1,171 +1,175 @@
-# Voidfront 3D
+# Voidfront 2 · 0.4.0
 
-A stylized low-poly **three-system space war**, rebuilt from scratch with **Three.js**. **Sol** and the **Nidus Expanse** are the two homeworlds; **Alpha Centauri** is the constant battlefield — a full solar system with a binary sun, orbiting worlds, a ringed ice giant, asteroid belts and a giant purple gas giant. Armadas spawn far outside the system at ±5,200 units, stream through flank gates at ±1,200, trade long-range fire across open space, and keep feeding reserve convoys in until a line breaks. Every engagement shifts the Alpha front on a tug-of-war meter that never ends.
+[Play Voidfront 2 on GitHub Pages](https://salvatorep888.github.io/voidfront-3d/)
 
-**Play online:** https://salvatorep888.github.io/voidfront-3d/
+Voidfront 2 is a single-player, three-dimensional fleet warfare sandbox. Stage both fleets, watch the autonomous captains fight, and take command of either side at any time. Three.js renders the game in a browser with WebGL 2. The packaged **Voidfront-2.html** contains the game, models, maps, fonts, and audio. Open it directly in a current browser with WebGL 2 and WebAssembly. The game runs offline.
 
-![The constant battlefield war map](docs/war-map.png)
+## Watch in cinema
 
-![Alpha Centauri establishing shot — armadas spawning far outside the huge system](docs/system.png)
+Choose **Three-system war → Watch in cinema** for the automatic camera and original adaptive score. The Director starts with the flagship above Earth, crosses to the opposing fleet in the Nidus Expanse and rides through the jump to Alpha Centauri. Close shots follow actual ships, incoming rounds, shield reactions and hull breakups. In a longer war, the Director can follow a reserve flight back into the system. Victory gets a final orbit around a surviving ship.
 
-![Armadas warping in from far outside the Alpha Centauri system](docs/warp-in.png)
+- **L** switches between the war interface and cinema. Move the pointer or tap to show playback controls. **Space** freezes the battle, even in the middle of a flyby. **Escape** returns to the normal camera controls and your previous speed.
+- **Dynamic speed** varies the pace with the shot. **Steady speed** holds the 30× target. **Reduced camera effects** disables banking, shake, speed changes and the automatic deck and torpedo views.
+- Once the first shots are fired, pick a sector from the cinema controls or press **N** for the next engagement. **X** changes the shot, even while paused. **V** lets the Director visit any front again. You can also press **L** from a sector view to follow that battle.
+- **Z** puts the camera above a ship’s deck. Press **C** to change to an exterior chase or press **C** again to return to the deck. **H** hides the interface without changing the playback speed.
+- **K** saves a high-resolution PNG with the interface removed. In cinema, **Shift + R** plays and records up to 60 seconds. Press it again, pause or leave cinema to finish and download. The save icon downloads your last clip again during this session. Recording requires browser support for canvas capture and MediaRecorder. The clip uses the device’s live frame rate up to 30 fps, crops to the picture and saves WebM or MP4. Enable sound before recording for a stereo mix. Only the game canvas and game audio are captured. There is no microphone or screen sharing.
 
-![Massive long-range battle across the Alpha Centauri system](docs/battle.png)
+## Fight the Centauri War
 
-## The Constant Battlefield
+Choose **Three-system war → Launch war**. The default war starts with 8,192 ships on each side. The starting strength buttons range from 2,048 to 250,000 ships total. **Edit rosters** opens Fleet studio, where you can set unequal forces and mix in your own designs.
 
-The game opens on the **three-system theater** — a live 3D orrery above three system cards.
+### Follow the moving front
 
-| System | Role | Strongholds | Feeds |
-| --- | --- | --- | --- |
-| **Sol** — System 01 | Aegis Homeworld | 6 — Gaia Shield, Lunar Forge, Venus Relay, Mars Bastion, Ceres Citadel, Sol Transit Gate | War convoys → Alpha Centauri |
-| **Alpha Centauri** — System 02 | **The Constant Battlefield** | 3 — Centauri West Gate, Centauri Concord, Centauri East Gate | Both corridors converge here |
-| **Nidus Expanse** — System 03 | Crimson Homeworld | 7 — Outer Nidus Gate, Chitin Foundry, Maw Relay, Brood Cradle, Cinder Yard, Hive Spire, Rift Relay | War convoys → Alpha Centauri |
+1. **Muster.** Sol gathers its forces at the blue shipyards. Nidus Expanse assembles the orange fleet. Director visits both systems and follows a real command ship through the jump. Press **M** to see ships in transit, losses, scores and the next waves. **Ride jump** follows a ship crossing the interstellar lane.
+2. **Deploy.** Both fleets enter Alpha Centauri in staggered waves through gates 288,000 units apart. During transit, ships cannot fire, take hits or capture territory. **J** advances to first fire. In the default war this takes about 21 simulation seconds.
+3. **Read the line.** Press **2**. The line bends from Proxima Watch in the north to Farpoint Array in the south. The nine contested sectors span 196,800 units. Each station stays put as the fighting moves. Flashes indicate recent weapon fire. Diamonds show station ownership. The blue and orange strips show local ship counts as a proportion of all ships on station. Click a sector to follow its battle, press **N** for another active fight or click a contact on the radar. Select a stronghold on the bottom strip to look at the station itself. The war keeps running across all three systems.
+4. **Commit a reserve.** Click a faction at the top. Change doctrine, order an early jump, deploy reserves or assign a priority objective. A priority redirects roughly a third of that fleet's wings and leaves screens elsewhere. To send a particular wing, select one of its ships and click **Reinforce**. Choose **Automatic** there to release a pinned wing.
+5. **Cut supply.** Aster and Thalassa serve Sol. Caelum and Borealis serve Nidus. When a side holds its gate and a supply station, reserves for that flank can jump straight to the station. If the station falls, holding the gate and Concord still allows a shorter approach through the center. Watch for detached raiders and incoming escorts high above the ecliptic.
+6. **Win.** Hold your own gate to take Concord, then Concord to capture the far gate. Hold both gates and Concord together for ten simulation seconds or eliminate the opposing force. At the 210-second ceasefire, points decide. Concord earns three points per second and every other site earns one. Surviving ships break a tie.
 
-There is only one place to fight: **Alpha Centauri**. Sol and Nidus are homeworlds, not capturable objectives — the map shows their convoy streams and persistent warp corridors pouring inward (`SOL → ALPHA CENTAURI ← NIDUS`). In 3D, Alpha carries split cyan/Crimson war arcs, roving flak flashes and eight clashing pickets, while both home systems stay in their home colours.
+The front responds to ships physically present, their remaining hull and shielding, and each side's doctrine. An incoming wing only exerts pressure after it arrives. Captains cruise between sectors and slow for local combat. Every two simulation seconds, commanders can move some of their uncommitted wings from quiet or secure sectors to threats and openings. A flank can push deep into enemy territory while a depleted center falls back.
 
-- **Every battle moves the front:** an Aegis victory adds `+12` Aegis momentum; a defeat adds `+12` Crimson momentum; a draw moves nothing. Momentum runs from 0–100% and caps at ±100.
-- **No ownership flips, no war ending:** Alpha is `PERPETUAL WAR` and stays the only `WARP INTO ALPHA CENTAURI →` target after every result. `RESET WAR` clears momentum, battles and the ledger.
-- **Saved progress:** momentum, battle count, wins/losses and the last 14 engagements live in `localStorage` under `voidfront3d.war.v2`.
+For a repeatable matchup, start at 2,048 ships with seed 52814. Watch the default fleets, then restart and set the Terran Aegis doctrine to **Defensive** before the jump. Compare the results in Battle records.
 
-![Alpha after an engagement](docs/war-after.png)
+Each reserve wave adds 12% of starting strength, rounded up, and musters at the same home shipyards. Waves arrive at the yards every 30 simulation seconds, or earlier on command or when the side has no ships left. Carriers can launch up to three fighters per bay. For unusually dense carrier rosters the war also caps total fighter launches per side. These additional ships can take the active count above the starting strength.
 
-## The Battle System
+### Dispatch a relief force
 
-- **Huge battlefield, far spawns:** the battle volume is **6,400 world units in radius** (12,800 across, nearly 3× the previous arena). Each home fleet spawns at **±5,200** — far outside the visible system — and follows a long curved warp corridor through its flank gate at **±1,200** before fanning into formation. The opening camera starts on a wide establishing shot of the whole Alpha Centauri system, then pushes in over 3.8 s to the battle framing.
-- **Warp-in from both home systems:** the Sol armada enters from the left and Crimson from the right. Warp runs take **4.2–5.8 s** (lancers first, then Bulwarks, Sovereigns last), stretched into warp streaks as ships thread the gate aperture and fan out. The two rifts stay open for the whole battle, pulse when convoys arrive, and reserve convoys make the same long run from ±5,000.
-- **Opening armada — 40 capitals per side:** 5 **Sovereigns**, 10 **Bulwarks** and 25 **Lancers**, plus a 160-craft decorative strike-craft screen per fleet. Warping ships cannot move, fire or be targeted; lancers arrive first, capitals last.
-- **Five reserve convoys per side:** whenever a fleet thins to 33 / 26 / 19 / 12 / 6 living ships, an 8-ship convoy (1 Sovereign, 2 Bulwarks, 5 Lancers) warps in from that side's home corridor. A maximum battle fields **80 capitals and 160 escorts per side — 160 capitals and 320 escorts on screen**.
-- **Long-range gunnery:** Lancer range 1,000, Bulwark 1,400, Sovereign 1,900 world units. Front lines open fire while 700+ units apart, and the fleets fight from stand-off distance across a wide central kill zone rather than closing to a brawl.
-- **Slow, weighty pace:** the first lancers arrive around 4.2 s and open fire around 5.0 s while the heavy ships are still finishing their warp run. A full uncommanded engagement runs roughly **6–8 minutes** at 1× (seed `24301`: Aegis victory at 06:08). Speed 2× is available.
+Open **Command map** with **B**. Choose a side, then drag from a station to a destination or select both from the lists. The preview shows the number of ships leaving and staying, the route, and the estimated arrival time on the mission clock. Direct flights take the shortest route. High orbit or Low orbit sends the wings over or under the front. **Send & follow** rides with the leader. Switch to the deck with **Z**.
 
-### Roster
+**Join front** returns a wing to fleet command after it arrives. **Hold station** keeps it at the destination until you release it. Orders are recorded at the moment you send them. Opening the command map pauses the clock.
 
-| Class | Role | Hull | Speed | Range | Weapon |
-| --- | --- | --- | --- | --- | --- |
-| **Lancer** | Frigate | 380 | 52 | 1,000 | Pulse Repeater — rapid twin long-range bolts |
-| **Bulwark** | Cruiser | 1,100 | 34 | 1,400 | Plasma Battery — heavy long-range shells |
-| **Sovereign** | Dreadnought | 2,600 | 26 | 1,900 | Spinal Lance — instant trans-system beam |
+### Replay a breakthrough
 
-Initial fleet: **33,500 capital hull per side**; each reserve convoy adds **6,700** hull (up to 67,000 per side). Ship models are scaled for hierarchy — Lancers read as sleek picket craft, Bulwarks as broad cruisers, and Sovereigns as huge hero dreadnoughts.
+Press **Y** during a war, or choose **Battle timeline** from the report after the war. Move the slider or select an event to see where the line was, which sectors were firing and how many ships each side had left. The chart stores one sample per simulation second plus the current state. The map shows a sample of the ships in large battles.
 
-### Battle backdrop
-
-Alpha Centauri is rendered as a huge, populated solar system behind the fleet lane: a binary pair of faceted suns (golden primary, blue-white companion) each wrapped in a wide corona; a teal ice giant with a thin tilted ring; a warm rocky inner world; a huge ringed violet gas giant in the upper-right sky; muted elliptical orbital lanes sweeping around the stellar barycentre; a 210-rock instanced asteroid belt plus 130 far-field drifting rocks; a 4,200-star shell, layered nebula washes and 620 dust motes. The central firing lane and both flank gates are kept clear of clutter so the ships and fire remain readable. The giant sits out of the firing corridor so both fleets stay readable against deep space.
-
-![Opening formation](docs/opening.png)
-
-![Reserve convoy warping in](docs/reinforce.png)
+Choose an engagement and **Watch from here** to replay the orders in cinema. **Take command** opens a paused fleet view at that time and discards later orders. Save first to keep the original branch. The game rebuilds the full simulation from its seed and commands, so long wars at high ship counts can take time to rewind. Cancel returns to the original battle.
 
 ## Controls
 
-| Input | Action |
-| --- | --- |
-| **War map:** `WARP INTO ALPHA CENTAURI →` | Deploy; both armadas warp in from Sol and Nidus |
-| **War map:** drag / wheel | Orbit / zoom the three-system orrery |
-| **Left-click** friendly ship | Select / inspect it |
-| **Shift + left-click** friendly ship | Add / remove from task group |
-| **Left-click** enemy ship | Inspect its hull, class and armament |
-| **Right-click** open space | Move the task group in formation |
-| **Right-click** enemy ship | Focus fire that target |
-| **Left-drag / wheel** | Orbit / zoom |
-| **Middle-drag**, **WASD** or **arrows** | Pan |
-| **WAR MAP** button | Return to the theater (abandons the current battle) |
-| **Space** | Pause / resume |
-| **E** | Select all surviving ships |
-| **1 / 2** | Simulation speed 1× / 2× |
-| **R** | Restart this battle with a fresh run seed |
-| **Esc** | Clear selection |
+| Control                  | Action                                                                  |
+| ------------------------ | ----------------------------------------------------------------------- |
+| 1, 2, 3                  | View Sol, Alpha Centauri or Nidus Expanse                               |
+| M                        | Open or close the war map                                               |
+| B, Y                     | Open the command map or battle timeline                                 |
+| N                        | Follow the next active battle                                           |
+| R                        | Toggle the front radar                                                  |
+| O                        | Visit a planet or star, then cycle through the bodies in this system    |
+| T                        | Switch war tracers between Adaptive, Sparse and Off                     |
+| P                        | Show frame rate, actual mission speed, ships in view and tracer count   |
+| Space                    | Pause and resume                                                        |
+| J                        | Advance to contact during the opening of a war                          |
+| F, V                     | Fleet view or Director                                                  |
+| C, Z                     | Chase or ride the deck of a selected ship or camera subject             |
+| L, X                     | Toggle cinema or cut to another shot                                    |
+| K, Shift + R             | Save a clean PNG or start and stop a cinema clip                        |
+| G, H                     | Toggle tactical labels or hide the interface                            |
+| Drag                     | Orbit the current focus                                                 |
+| Right drag or Shift-drag | Pan in the camera plane                                                 |
+| Wheel, pinch, + or −     | Zoom                                                                    |
+| W A S D, Q E             | In free flight, move horizontally or descend and climb                  |
+| Click, Shift-click       | Select a ship, or add and remove ships on that side                     |
+| Double-click             | Follow the selected ship                                                |
+| Right-click              | Send a selected group to a waypoint or attack an enemy                  |
+| Escape                   | Cancel an order, clear a selection, exit cinema or open the battle menu |
 
-![After-action report](docs/outcome.png)
+Use **Wing** to select a task group. **Move** exposes an altitude slider. Choose the height and click a destination. In a war these waypoints apply at Alpha Centauri. Large groups form up in separate slots and at multiple heights around the waypoint. **Hold** before the jump holds position after emergence. **Systems** shows the ship's remaining components, offers a 3D damage cutaway and sets a weapons, drive, reactor or shield priority for the next targeted attack. **Auto** releases manual orders.
 
-<p><img src="docs/mobile.png" alt="Phone-width theater layout" width="300"></p>
+Touch controls include orbit, pinch zoom, camera buttons, the war map and tap-to-order movement or targeting. Tap or move the pointer to reveal the return control in cinema mode. The keyboard shortcut V always selects Director. D also selects Director when the camera is outside free flight.
 
-## Under the hood
+One simulation second represents 30 seconds on the mission clock. The selector targets 1×, 10×, 30×, 60×, 120× or 240× mission speed. At 30×, the simulation targets one simulation second per real second. A full war can last up to 01:45:00 on that clock. Slow down during close passes with the playback selector. If the device cannot keep up, the simulation takes longer to play through.
 
-### Simulation (`src/sim.js`)
+## Build and fly a ship
 
-Pure deterministic fixed-step logic (1/60 s) with no DOM, Three.js, or wall-clock dependencies.
+Use **Shipyard** to refit a stock ship or begin with a bare bridge. Install components along paths connected to the fixed bridge by cell edges. Each valid ship needs a reactor, a drive and a weapon.
 
-- Constants: `VISUAL_SCALE = 14`, `SPACE_RADIUS = 6400`, `MAX_SHIP_RADIUS = 5800`, `WARP_GATE_X = 1200`, `WARP_ENTRY = ±5200`, `REINFORCE_ENTRY = ±5000`.
-- **Roster:** 40 ships per side — 5 Sovereigns, 10 Bulwarks, 25 Lancers — with 40 unique names each. Physical radii 105 / 58 / 46.
-- **Warp:** each ship stores `spawnX/Z`, `gateX/Z`, `formationX/Z`, `warp` and `warpTotal`. Base warp times are 5.4 s (Sovereign) / 4.8 s (Bulwark) / 4.2 s (Lancer), plus slot stagger and +0.9 s for reserve ships. While `warp > 0` it follows a quadratic Bézier from its far home entry (±5,200) through its flank gate (world x = ±1,200) into formation and stays frozen for movement, targeting, separation and fire. Arrival emits `warpArrive`; escorts only appear around arrived anchors.
-- **Reserve convoys:** thresholds `[33, 26, 19, 12, 6]`, five waves of eight (`1 Sovereign + 2 Bulwarks + 5 Lancers`) spawned far out at ±5,000 and flown through the same gate. Ids keep incrementing; `stats.initial` / `stats.reinforcements` track totals (40 → 80 per side).
-- **Combat:** nearest-enemy acquisition, stand-off positioning at `0.8 × range`, strafing, separation, lead-predicted projectiles, instant Spinal Lance beams, focus fire, damage/kill bookkeeping, point-blank fallback and outcome resolution.
+- In **3D editor**, select a fitting tool, rotate the model by dragging, and click a socket to fit a component. Right-click to remove a part or choose Erase. The back arrow undoes a fitting. **Fit hull** applies the changes to the draft and enables its modular exterior. Closing the editor discards the pending edits.
+- **Class model** uses the external model assigned to that faction and class. **Modular** builds the actual close-up ship from your component positions. **Test flight** stages a duel against the same class. **Save** makes the design available under **Fleet studio → Add shipyard design**.
+- **Export GLB** in the editor writes a portable model for Blender or the Asset library. **Export** in the main Shipyard writes the playable design as JSON. A GLB holds the appearance. JSON retains the equipment and stats.
 
-### War state (`src/war.js`, `src/warUi.js`)
+Fleet studio supports 26 factions, ten classes, three formations, three doctrines and up to 20 custom designs per side. Wars accept 1–125,000 starting ships per side. The separate skirmishes accept 1–512 per side. Save and export complete setups from Fleet studio.
 
-Pure three-system state: `SYSTEMS`, `LANES`, `OWNERS`, `createWarState`, `normalizeWarState`, `warSummary`, `frontLine() === 'alpha'`, `applyBattleResult(war, 'alpha', result)`, `serializeWarState` / `hydrateWarState`, `resetWarState`. `applyBattleResult` throws for any system other than Alpha. `warUi.js` renders the header, momentum meter, homeworld/battlefield cards, convoy tags, ledger and reset button.
+## Replace the art and sound
 
-### Stage (`src/stage.js`)
+Open **Asset library** from the main menu. Choose the type and slot, orbit the model or audition the sound, and use **Save copy**, **Replace** or **Reset**. In battle the library is read-only. You can also drag a file onto the slot's preview from your desktop. Changes are stored in this browser's IndexedDB, with an 8 MiB limit per replacement. No files are uploaded.
 
-WebGL2 renderer with ACES tone mapping and restrained bloom (strength 0.2, radius 0.4, threshold 0.86), no shadow maps.
+| Slot                            | Accepted replacement                                                                                                                                                                                    |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Hull, asteroid, gate or station | Static uncompressed binary glTF 2.0, triangle meshes, embedded materials and up to one shared color texture. At most 300,000 vertices. +X forward, +Y up. Bow rotation adjusts the import in 90° steps. |
+| Planet, stellar or cloud map    | 2:1 equirectangular JPEG, PNG or WebP, up to 4096 pixels wide                                                                                                                                           |
+| Skybox                          | 2048 × 2048 JPEG, PNG or WebP for one of six cube faces                                                                                                                                                 |
+| Burst                           | Square, transparent 4 × 4 explosion atlas                                                                                                                                                               |
+| Audio                           | WAV, Ogg or MP3 sound effect from 25 ms to 20 seconds                                                                                                                                                   |
 
-- **Theater:** orbitable 3D orrery across Sol → Alpha → Nidus; faceted suns (Alpha binary), four planets per system, 16 orbiting stronghold ring-stations (6/3/7), eight clashing Alpha pickets vs four elsewhere, four gate pylons, inward-pointing convoy arrows on both warp corridors, split Cyan/Crimson Alpha war arcs, six roving flak flashes and live label textures (`SYSTEM 01 · AEGIS HOMEWORLD`, `SYSTEM 02 · CONSTANT BATTLEFIELD`, `SYSTEM 03 · CRIMSON HOMEWORLD`). Camera `(0, 760, 1350)` → `(0, 0, -20)`, view offset 75/900.
-- **Battle:** camera home `(0, 1700, 2220)` → origin, view offset 0/900; intro fly-in from `(0, 4900, 6350)` over 3.8 s with smoothstep easing (wide system establishing shot → battle framing). Both flank gates at ±1,200 sit fully inside the frame. Deep-space solar system: binary faceted star cores at `(-1800,-900,-4200)` / `(-1100,-600,-4400)` with corona sprites; ringed teal ice giant at `(1200,-1900,-5600)`; rocky inner world; outer moon; ringed violet gas giant (radius 1,650) at `(3700,-1100,-6000)` with a 4,850-unit halo; three muted orbital lanes and a 210-rock instanced belt around the barycentre; 4,200-star shell; four large nebula washes; 620 dust motes; 130 far asteroids.
+For a permanent change, see [the authoring guide](assets/README.md). The original capital ships, modular fittings and stations are made for Voidfront. The game also uses free assets from Kenney, Solar System Scope, Charlie and StumpyStrust. [Credits and licenses](assets/licenses/README.md) include source links and attribution requirements.
 
-### Instanced fleet, FX and escorts
+Settings provide separate master, engine and travel, combat, score and interface volume levels. Sound starts after user input. The game mixes 19 local effects using Web Audio, including stereo flybys, distance filtering, jump and impact layers and dynamic compression. The original Web Audio score uses synthesized strings, horns, percussion and mallets. It shifts with deployment, jump, combat and the result. Set **Adaptive score** to zero to keep only sound effects.
 
-- **`src/fleetView.js`** bakes one merged model per class/team into instanced role meshes (`hull`, `plate`, `dark`, `accent`, `glow`) plus instanced engine plumes and cores: capacities 12 / 24 / 56 per team. Class model scale ×1.24 / ×1.48 / ×1.98 (Lancer / Bulwark / Sovereign). Also instanced: selection markers (160), target reticle, billboard health bars (240, culled when the ship leaves the viewport). Projectiles are four instanced buckets (`team × pulse/plasma`) of 420 spindle bolts + additive glow billboards, with per-shot length/thickness/altitude variation. Ships have depth-sorted altitude lift, banking and warp-stretch trails.
-- **`src/effects.js`** — pooled particles (1,900), rings (44), beams (12), debris (64), flashes (30) and fireballs (36, clustered additive chunks per kill); persistent instanced arrival portals (72 slots); two permanent animated flank rifts with rotating arcs at world ±1200, height 105 (294-unit aperture); waypoints; layered shockwaves. Effects live in a group scaled by `VISUAL_SCALE`.
-- **`src/swarm.js`** — 160 visual-only instanced escorts per side orbiting their arrived anchors; two draw calls total, never simulated or targetable.
+## Skirmishes, saves and replays
 
-### Main (`src/main.js`)
+Six standalone encounters cover elimination, flagship hunting and conquest. **The long siege** has 21 local strongholds on three fronts. Jump to a controlled site after a two-second charge. A jump costs 35 energy and has a 15-second cooldown. Loss of drives, power or the destination interrupts it. In Conquest, reach 850 points or eliminate the enemy. **Grand armada** starts 1,024 ships in one sector.
 
-Theater/battle state machine, `localStorage` persistence, fixed-step loop, input, pan/OrbitControls, and QA handle `window.__VF3D` (`sim`, `war`, `warState`, `state`, `stage`, `fleetView`, `swarm`, `effects`, `hud`, `startBattle`, `returnToTheater`, `resetWar`, `advance(seconds)`, `projectShip`, `pickShipAt`, etc.). `advance()` fast-forwards the sim and ages FX in lockstep for deterministic QA.
+Use **Battle menu → Save battle**. Resume opens a paused match. One manual snapshot, saved designs, fleet setups, asset replacements, settings and up to 20 completed results live in the browser profile. Large war snapshots use IndexedDB with typed arrays and the pending shot queue. **Battle records** replays the seed and orders. Issue a different order to take over. Use the same browser profile and origin between sessions. Local file storage rules vary by browser.
 
+Saved v0.2 and v0.3 wars can resume on the expanded map. The timeline begins at the point you resume. Legacy matches cannot rewind because the older movement rules differ. Replaying a seed uses the current combat rules and can produce a different result from a previous version. The original Voidfront save format is separate.
+
+## Performance
+
+A 20 Hz war simulation with a Rust kernel compiled to WebAssembly tracks each ship's 3D position and velocity, wing, targeting, damage, drives, module health and weapon schedule. Spatial indexing bounds the target search. In large battles the browser can draw and respond to input between groups of ships. When the display is slow, the game also works through elapsed simulation time between frames. Pausing or changing speed clears the backlog after any tick already in progress. Advancing to first contact runs every physics tick independently of the display frame rate. Skirmishes use a separate 60 Hz simulation with swept projectile checks and direct hull contact. The two modes share the camera, materials, audio, editor and WebGL renderer.
+
+Nearby ships use instanced 3D models. Middle distances use simpler hulls. Very distant ships use individual lights, with stable distance and density sampling to limit overdraw in close shots. Salvos, debris and effects have independent rendering budgets. These choices keep drawing cost bounded while the simulation resolves all ships and impacts. Solar distances, velocities, sizes and jump routes are compressed for play.
+
+**Tracer density** only affects presentation. At close range, the renderer shows at most one projectile per side in each screen tile, with priority for the selected or followed ship. Sparse uses larger tiles and samples fewer rounds. Trails shorten as shells pass the camera. The system view suppresses tracers and uses live contacts, station markers and the moving line. Turning tracers off still lets you see shield hits, fires and explosions.
+
+Press **P** or turn on **Settings → Performance meter** to check speed on your device. The meter counts animation frames, actual mission seconds per second and individual ships in the camera frustum. Overlapping vessels can occlude one another.
+
+Automatic graphics measure frame rate over short time intervals and adapt resolution and detail. Performance uses lighter geometry and sky rendering. High favors full resolution and denser effects. Select High before the first launch for multisampling on software WebGL. Pausing resolves a sharper frame after the camera settles. Presets from 65,536 through 250,000 are stress tests. These can run well below the requested speed, especially during the first collision of the fleets. On slower hardware start with 2,048 or 8,192 ships. A WebGL 2 capable browser with hardware acceleration is recommended.
+
+In a complete simulation-only run of seed 52814 with 250,000 starting ships, Alpha Centauri peaked at **250,965** active ships including carrier launches. Nine main sectors were fighting simultaneously across 196,800 units. The run reached 14 simultaneous exchanges when counting the gates and supply depots as well. All four supply stations saw action. These are simulation counts. The live meter reports graphics performance separately.
+
+## Develop and verify
+
+Use Node.js 24 and npm. The models and WebAssembly module are checked in. Only the JavaScript dependencies are needed for a normal build.
+
+```sh
+npm ci
+npm run build
+npm test
+npm run lint
+npm run format:check
+CHROME_BIN=/usr/bin/chromium npm run test:browser
+CHROME_BIN=/usr/bin/chromium npm run test:scale
+BENCHMARK_JSON=run.json npm run benchmark -- 250000 210
+npm start
 ```
-src/
-  war.js          constant-battlefield data, momentum rules, v2 codec
-  warUi.js        momentum meter, homeworld/battlefield cards, reset
-  sim.js          deterministic 40v40 simulation, Bézier warp corridors, 5 reserve convoys
-  stage.js        renderer, 3D theater orrery, Alpha battle sky, cameras
-  models.js       procedural low-poly ship builders
-  fleetView.js    instanced fleet/projectiles, markers, health bars
-  effects.js      clustered explosions, shocks, persistent rifts, portals
-  swarm.js        instanced 160-per-side escort screens
-  hud.js          HUD, selection card, after-action report with momentum
-  main.js         campaign flow, input, camera, loop, QA API
-test/
-  sim.test.js     roster, long-range first shots, gate warps, determinism, commands, reserves, bounds
-  war.test.js     constant-battlefield rules, momentum caps, serialization
+
+The distributable is `dist/Voidfront-2.html`. The development server binds to loopback port 3000 or the port in `PORT`. Refresh after a successful automatic rebuild. Browser tests exercise the controls using a local server, disable networking between navigations and write screenshots under ignored `evidence/`. The offline check supplies just the packaged HTML from memory with Chromium already offline. It launches, saves and resumes a war while rejecting all other HTTP requests. Set `CHROME_BIN` if Chromium lives elsewhere. Tests use headless Chromium with SwiftShader. The optional **test:scale** is a high-memory test of the 250,000 preset, command map, timeline and a full save and reload. The clip test uses the WebM encoder in Chromium. The playback test simulates a stalled display and checks step counts, interruption at 240×, pause and resuming at 1×.
+
+For changes in `native/`, install Rust with `rustup target add wasm32-unknown-unknown`, run `npm run build:physics` and rebuild the game. The build compiles `native/lib.rs` with rustc and embeds the result in `src/simulation/kernel.js`. Commit the regenerated module with changes to the Rust source. The generator uses no Cargo dependencies.
+
+The benchmark runs the simulation without rendering and accepts an optional second argument limiting simulated seconds. Set `BENCHMARK_JSON=run.json` for a report including peak traffic, changes in the line, wing transfers and the number of locations exchanging fire. The benchmark counts an exchange when living ships on both sides have fired within the last 1.4 simulation seconds in a sector. The HUD marks a recent battle for two seconds after either side fires. To produce a frame-by-frame gameplay clip with sound, install FFmpeg and run the following commands.
+
+```sh
+WIDTH=1920 FPS=30 SECONDS_TO_RECORD=88 npm run record -- --cinema --compact
+SHIPS=250000 FPS=24 SECONDS_TO_RECORD=16 npm run record -- --contact --tour --compact
+WIDTH=1600 FPS=10 SECONDS_TO_RECORD=54 npm run record -- --overview --compact
 ```
 
-## Development
+Use `--cinema` for the automatic Director with letterboxing, captions and short fades. Omit `--compact` for a high-bitrate master. Use `--contact` to begin at first fire. For a HUD demonstration, omit `--cinema` and use `--tour` for manual camera changes. The full tour accelerates the fleet overview to 120× and returns to 30× for a raid at Caelum Harbor. The separate `--overview` time-lapse keeps Alpha Centauri in frame for the whole war, with the game at 120× and the recording played at double speed. The recording tool drives the packaged HTML at a fixed animation interval and schedules its sound sources on an OfflineAudioContext. The output MP4, frame files, raw stereo data and timestamps are under `evidence/record-*`. Recording speed depends on the GPU. Encoded frame rate is independent of real-time performance.
 
-Requires Node **20.19+** (developed on Node 26) and npm.
+## Code guide
 
-```bash
-npm install
-npm run dev        # dev server
-npm test           # 12 pure tests: simulation + war rules (node --test)
-npm run build      # production bundle -> dist/
-npm run preview    # serve dist locally
-npm run verify     # built bundle + headless Chrome end-to-end QA (needs Chrome)
-```
-
-`npm run verify` serves `dist/`, launches headless Chrome, and checks:
-
-- **Theater:** three cards (SOL / ALPHA CENTAURI / NIDUS EXPANSE), badges Aegis Homeworld / Perpetual War / Crimson Homeworld, one deploy button (`WARP INTO ALPHA CENTAURI`), 6/3/7 strongholds, inward convoy copy, momentum meter, 3D systems with Alpha battle arcs/flashes and inward corridors, WebGL2, instanced pools, zero console errors.
-- **Warp-in:** deploys into Alpha, pauses the loop for deterministic frames, verifies all 80 ships are mid-warp and still far out at 1.5 s, both persistent rifts open, zero shots fired, 40/40 counters, warp copy, far home entries and 60+ instanced meshes. Advances to 3.55 s and checks both armadas straddle their flank gates (ships on both sides of ±1,200) mid-stream.
-- **Arrival:** advances to 6.4 s, checks all ships arrived, 40v40, `FLEET ENGAGEMENT`, first salvos already in flight at long range, 6 fleet buckets + 4 projectile buckets + 2 swarm meshes, and live frame-loop progress (unpaused briefly for 850 ms).
-- **Controls:** real mouse select Sovereign, Shift-click Bulwark task group, right-click focus fire, Select All 40 + right-click move order.
-- **Combat:** advances to a live explosion frame with fireballs, debris, rings and particles; captures `battle`.
-- **Reserve convoys:** waits for a convoy, verifies wave size 8, initial 48, 8 ships warping, rifts open and `REINFORCEMENTS` toast naming Sol/Nidus.
-- **Outcome and theater:** fast-forwards to after-action report, checks title, momentum delta ±12, front meter text, five waves / 160 total ships; returns to map, checks Alpha stays `PERPETUAL WAR` + `ALPHA FRONT · …`, reloads to verify persistence, resets war, restarts battle from topbar, returns via WAR MAP, and validates the 390×844 compact layout.
-
-Screenshots and `_scratch/verify-report.json` land in `_scratch/`.
-
-## Determinism
-
-`Simulation(seed)` uses a 32-bit `mulberry32` stream for jitter, damage variance and cooldown rolls. Ship ids, formation slots, warp-gate paths, reserve thresholds and orders are fixed. A fixed 1/60 s step keeps tests and replays stable. Rendering, FX, escort motion and the theater orrery use separate visual PRNGs and clocks and never feed back into the simulation.
-
-## Automation
-
-- `npm test` — **12 tests**: 8 simulation tests (40-ship roster, long-range first shots, warp through flank gates, determinism, commands, full five-convoy battle, damage/clamping, helpers) and 4 war tests (constant battlefield layout, momentum tug-of-war, caps/Alpha-only, serialization/tamper handling).
-- `npm run verify` — the headless-Chrome end-to-end run above.
-- `.github/workflows/pages.yml` — on every push to `main`: install, test, build, upload `dist/`, deploy to GitHub Pages.
-
-## License
-
-[MIT](LICENSE) © 2026 Salvatore Pistorio
+| Path                                                              | Responsibility                                                                                            |
+| ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `src/simulation/theater.js`, `war.js`                             | Three systems, bases, deployment, jump phases, 3D navigation, combat, control and victory                 |
+| `native/` and `src/simulation/engine.js`                          | 3D navigation, transit, spatial grid, flight, weapons, impacts, visibility and batch scheduling           |
+| `src/simulation/operations.js`, `src/command.js`                  | Wing orders, route planning, escort camera and dispatch controls                                          |
+| `src/simulation/journal.js`, `src/timeline.js`                    | History, deterministic rewind and branching                                                               |
+| `src/render/director.js`, `src/cinema.js`, `src/clip.js`          | Shot selection, playback controls, victory orbit and recording                                            |
+| `src/simulation/fronts.js`                                        | Wing assignments, local pressure, advances, counterattacks and redeployment                               |
+| `src/front-map.js`, `src/render/fire-control.js`                  | Radar, projected front and screen-space projectile limits                                                 |
+| `src/catalog.js`, `src/battle.js`                                 | Factions, equipment, validation and the skirmish simulation                                               |
+| `src/view.js`, `src/render/`                                      | Three.js renderer, camera, shader materials, models, planets, effects, detail levels and modular assembly |
+| `src/main.js`, `src/theater-ui.js`, `src/workshop.js`             | Controls, war map, orders, hangar, cutaway, editing and export                                            |
+| `src/assets.js`, `src/library.js`, `src/audio.js`, `src/score.js` | Local asset overrides, previews and positional sound                                                      |
+| `build.js`, `tools/assets.js`, `tools/ships.mjs`                  | Offline packaging and model generation                                                                    |

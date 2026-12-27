@@ -1,22 +1,33 @@
 {
-  "name": "voidfront-3d",
-  "version": "0.5.0",
+  "name": "voidfront-2",
+  "version": "0.4.0",
   "private": true,
-  "description": "Voidfront 3D — a stylized low-poly three-system space war. Armadas warp in from Sol and Nidus into Alpha Centauri, the constant battlefield.",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview",
-    "test": "node --test",
-    "verify": "node scripts/verify.mjs"
-  },
-  "license": "MIT",
-  "dependencies": {
-    "three": "^0.187.0"
+    "build": "node build.js",
+    "start": "node build.js --serve",
+    "test": "node --test test/*.test.js",
+    "test:browser": "npm run build && node test/browser.js && node test/workshop-browser.js && node test/war-browser.js && node test/offline-browser.js && node test/cinema-browser.js && node test/command-browser.js && node test/ending-browser.js && node test/clip-browser.js && node test/pace-browser.js",
+    "build:models": "node tools/ships.mjs",
+    "benchmark": "node tools/benchmark.js",
+    "record": "npm run build && node tools/record.js",
+    "lint": "oxlint --deny-warnings src test tools build.js",
+    "format:check": "prettier --check \"src/**/*.js\" \"src/*.css\" \"test/*.js\" \"tools/*.{mjs,js}\" build.js",
+    "build:physics": "node tools/physics.mjs",
+    "test:scale": "npm run build && node test/stress-browser.js"
   },
   "devDependencies": {
-    "puppeteer-core": "^25.12.0",
-    "vite": "^8.4.4"
+    "@fontsource/barlow": "6.0.0",
+    "@fontsource/barlow-condensed": "6.0.0",
+    "@fontsource/ibm-plex-mono": "6.0.0",
+    "@gltf-transform/core": "4.5.1",
+    "@gltf-transform/functions": "4.5.1",
+    "esbuild": "0.28.2",
+    "oxlint": "1.99.0",
+    "prettier": "3.10.3",
+    "puppeteer-core": "25.12.0"
+  },
+  "dependencies": {
+    "three": "0.188.0"
   }
 }

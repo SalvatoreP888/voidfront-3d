@@ -1,4 +1,4 @@
-name: Deploy Voidfront 3D to GitHub Pages
+name: Deploy Voidfront 2 to GitHub Pages
 
 on:
   push:
@@ -35,6 +35,9 @@ jobs:
 
       - name: Build
         run: npm run build
+
+      - name: Serve the standalone game at the site root
+        run: mv dist/Voidfront-2.html dist/index.html
 
       - name: Configure Pages
         uses: actions/configure-pages@v5
